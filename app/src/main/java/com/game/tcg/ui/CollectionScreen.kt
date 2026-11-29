@@ -84,7 +84,9 @@ fun CollectionScreen(
     onUpgrade: (Int) -> Unit = {},
     onCraft: (Int) -> Unit = {},
     onTranscend: (Int) -> Unit = {},
-    onOpenShop: () -> Unit = {}
+    onOpenShop: () -> Unit = {},
+    // 2026-11-29 v0.8.0 — ⭐ 즐겨찾기 토글 (저장에 남는다)
+    onToggleFavorite: (Int) -> Unit = {}
 ) {
     val selected: TcgCard = state.ownedCards.firstOrNull { it.id == state.selectedCardId }
         ?: TcgGameViewModel.characterCard(state.selectedCardId)
@@ -107,13 +109,17 @@ fun CollectionScreen(
     // 🗂 상세 모달 — 2026-11-26: 그리드 아래에 길게 붙던 상세 카드를 모달로 분리
     var detailOpen by remember { mutableStateOf(false) }
 
-    // ── 필터 상태 (콤보박스 1줄) ──
+    // ── 필터 상태 (콤보박스 1줄 + 검색 + 즐겨찾기) ──
     val allProfiles = TcgGameViewModel.profiles()
     val ownedIds = state.ownedCardIds
+    val favoriteIds = state.favoriteCardIds
     var viewModeIndex by remember { mutableIntStateOf(0) }
     var elementIndex by remember { mutableIntStateOf(0) }
     var starIndex by remember { mutableIntStateOf(0) }
     var ownedOnly by remember { mutableStateOf(false) }
+    // 2026-11-29 v0.8.0 — 이름 검색 · ⭐ 즐겨찾기만 보기
+    var searchQuery by remember { mutableStateOf("") }
+    var favoritesOnly by remember { mutableStateOf(false) }
     val viewMode = CatalogViewMode.entries[viewModeIndex.coerceIn(0, CatalogViewMode.entries.size - 1)]
     val elementFilter = CollectionCatalog.elementAt(elementIndex)
     val starFilter = CollectionCatalog.starAt(starIndex)
@@ -126,7 +132,10 @@ fun CollectionScreen(
             star = starFilter,
             ownedOnly = ownedOnly,
             ownedIds = ownedIds,
-            starOf = starOf
+            starOf = starOf,
+            query = searchQuery,
+            favoritesOnly = favoritesOnly,
+            favoriteIds = favoriteIds
         ),
         ownedIds = ownedIds,
         starOf = starOf
@@ -153,7 +162,14 @@ fun CollectionScreen(
             accent = TcgColors.Violet
         ) { hubTab = CharacterHubTab.entries[it] }
 
-        // ── ② 필터 1줄 (보기 / 속성 / 성급 / 보유) ──
+        // ── ② 검색 1줄 + 필터 1줄 (보기 / 속성 / 성급 / 보유 / ⭐) ──
+        CatalogSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            favoriteOnly = favoritesOnly,
+            onToggleFavoriteOnly = { favoritesOnly = !favoritesOnly },
+            resultLabel = "${shownProfiles.size}/${allProfiles.size}"
+        )
         androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -244,6 +260,7 @@ fun CollectionScreen(
                                         dimmed = !owned,
                                         statusBadge = if (owned) null else "미보유",
                                         statusBadgeColor = TcgColors.Line,
+                                        favorite = item.cardId in favoriteIds,
                                         targetWidthPx = 360,
                                         onClick = {
                                             onSelectCard(item.cardId)
@@ -309,7 +326,9 @@ fun CollectionScreen(
             videoCount = selectedVideoCount,
             onReplayVideo = { videoTick += 1; videoCardId = state.selectedCardId },
             onCraftNew = onCraftNew,
-            onLimitBreak = onLimitBreak
+            onLimitBreak = onLimitBreak,
+            onToggleFavorite = { onToggleFavorite(state.selectedCardId) },
+            isFavorite = state.selectedCardId in favoriteIds
         )
     }
 
@@ -370,7 +389,9 @@ private fun CatalogDetailDialog(
     videoCount: Int,
     onReplayVideo: () -> Unit,
     onCraftNew: () -> Unit,
-    onLimitBreak: () -> Unit
+    onLimitBreak: () -> Unit,
+    onToggleFavorite: () -> Unit = {},
+    isFavorite: Boolean = false
 ) {
     Dialog(
         onDismissRequest = onClose,
@@ -412,6 +433,27 @@ private fun CatalogDetailDialog(
                         modifier = Modifier.weight(1f)
                     )
                     Pill(if (isOwned) "${selected.starLevel}★" else "미보유", elementColor(selected.element))
+                    Spacer(Modifier.width(6.dp))
+                    // ⭐ 즐겨찾기 토글 (2026-11-29 v0.8.0)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isFavorite) TcgColors.Gold.copy(alpha = 0.24f) else TcgColors.SurfaceAlt)
+                            .border(
+                                1.dp,
+                                if (isFavorite) TcgColors.Gold.copy(alpha = 0.8f) else TcgColors.Line,
+                                RoundedCornerShape(50)
+                            )
+                            .clickable { onToggleFavorite() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            if (isFavorite) "⭐ 즐겨찾기" else "☆ 즐겨찾기",
+                            color = if (isFavorite) TcgColors.Gold else TcgColors.Muted,
+                            fontSize = TcgType.LABEL.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
@@ -963,5 +1005,97 @@ private fun CircleNavButton(label: String, modifier: Modifier = Modifier, onClic
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = TcgColors.Text, fontSize = TcgType.SECTION.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/**
+ * 도감 검색 + ⭐ 즐겨찾기만 보기 — 2026-11-29 v0.8.0 사용자 요청
+ * 「도감 검색·필터·즐겨찾기」.
+ *
+ *  · 왼쪽 🔍 입력창 — 이름·칭호·번호(`#200`, `세라`) 부분 일치
+ *  · 오른쪽 ☆/⭐ — 즐겨찾기한 캐릭터만 보기
+ *  · 맨 끝 `보임/전체` — 필터 결과 수
+ */
+@Composable
+private fun CatalogSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    favoriteOnly: Boolean,
+    onToggleFavoriteOnly: () -> Unit,
+    resultLabel: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(TcgColors.SurfaceAlt)
+            .border(
+                1.dp,
+                if (favoriteOnly) TcgColors.Gold.copy(alpha = 0.7f) else TcgColors.Line,
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🔍", fontSize = TcgType.LABEL.sp)
+        Spacer(Modifier.width(6.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    "이름 · 번호 검색 (#200, 세라피엘)",
+                    color = TcgColors.Muted,
+                    fontSize = TcgType.LABEL.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            androidx.compose.foundation.text.BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = TcgColors.Text,
+                    fontSize = TcgType.BODY_SMALL.sp
+                ),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(TcgColors.Violet),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onQueryChange("") }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("✕", color = TcgColors.Muted, fontSize = TcgType.LABEL.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (favoriteOnly) TcgColors.Gold.copy(alpha = 0.22f) else Color.Transparent)
+                .border(
+                    1.dp,
+                    if (favoriteOnly) TcgColors.Gold.copy(alpha = 0.75f) else TcgColors.Line,
+                    RoundedCornerShape(50)
+                )
+                .clickable { onToggleFavoriteOnly() }
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text(
+                if (favoriteOnly) "⭐ 즐겨찾기" else "☆ 즐겨찾기",
+                color = if (favoriteOnly) TcgColors.Gold else TcgColors.Muted,
+                fontSize = TcgType.LABEL.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(resultLabel, color = TcgColors.Muted, fontSize = TcgType.LABEL.sp, maxLines = 1)
     }
 }

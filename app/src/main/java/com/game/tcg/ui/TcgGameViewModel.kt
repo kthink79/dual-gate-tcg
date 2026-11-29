@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.game.tcg.core.engine.AffinityRules
 import com.game.tcg.core.engine.BalanceRules
 import com.game.tcg.core.engine.BattleEngine
+import com.game.tcg.core.engine.BattleOutcome
 import com.game.tcg.core.engine.BattleResultEngine
 import com.game.tcg.core.engine.BattleResultPanel
 import com.game.tcg.core.engine.ChapterTwoScript
@@ -62,6 +63,9 @@ import com.game.tcg.core.engine.SummonResult
 import com.game.tcg.core.engine.TranscendResult
 import com.game.tcg.core.engine.UpgradeResult
 import com.game.tcg.core.engine.SquadBattleEngine
+import com.game.tcg.core.engine.DeckSynergy
+import com.game.tcg.core.engine.DeckSynergyEngine
+import com.game.tcg.core.engine.WeeklyRaidEngine
 import com.game.tcg.core.model.CardRarity
 import com.game.tcg.core.model.EquipmentCatalog
 import com.game.tcg.core.model.EquipmentItem
@@ -106,7 +110,14 @@ import com.game.tcg.core.model.TrustRiftResolution
 import com.game.tcg.core.model.UndercoverDialogueOption
 import com.game.tcg.core.model.VisualState
 import com.game.tcg.persistence.SaveCodec
+import com.game.tcg.persistence.SaveImportPreview
 import com.game.tcg.persistence.SaveStore
+import com.game.tcg.persistence.SaveTransfer
+import com.game.tcg.persistence.SaveWriter
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -304,6 +315,7 @@ enum class LobbyDestination(
     // ── 좌측 · 이세계 · 모험 ──
     SCENARIO("이세계 접속", "📖", "차원의 문이 열리고 이야기가 이어집니다.", SideRail.LEFT),
     STAGE("스테이지", "🗺", "6챕터 30스테이지 캠페인 — 보상과 보스 관문.", SideRail.LEFT),
+    RAID("주간 레이드", "👑", "주마다 유리 속성이 바뀌는 보스 — 조각 보상.", SideRail.LEFT),
     BATTLE("이계 전투", "⚔", "출전 덱 9~12장 · 전열 3 전술 결전.", SideRail.LEFT),
     EXPLORATION("탐색", "🧭", "차원 틈새 탐색 · 기억 파편 수색 · 랜덤 조우.", SideRail.LEFT),
 
@@ -316,7 +328,7 @@ enum class LobbyDestination(
 
     companion object {
         /** 좌측 레일에 도킹되는 서브메뉴 (이세계·모험) */
-        val LEFT_ITEMS: List<LobbyDestination> = listOf(SCENARIO, STAGE, BATTLE, EXPLORATION)
+        val LEFT_ITEMS: List<LobbyDestination> = listOf(SCENARIO, STAGE, RAID, BATTLE, EXPLORATION)
 
         /** 우측 레일에 도킹되는 서브메뉴 (현실·관리) */
         val RIGHT_ITEMS: List<LobbyDestination> = listOf(REAL_WORLD, SHOP, GROWTH, COLLECTION, DECK)
@@ -522,7 +534,31 @@ data class TcgGameState(
     // ── 오디오 (BGM·SFX 설정 — 화면의 🔊/🔇 토글이 바꾼다) ──
     val audioSettings: AudioSettings = AudioSettings(),
     /** 이 상태에서 흘러야 할 BGM 장면 (전투 개시·정산 때 지정, 기본은 로비) */
-    val audioScene: AudioScene = AudioScene.LOBBY
+    val audioScene: AudioScene = AudioScene.LOBBY,
+    // ── ⭐ 도감 즐겨찾기 (2026-11-29 v0.8.0) ──
+    /** 즐겨찾기한 캐릭터 번호 — 도감 필터·상세 모달이 함께 본다(저장에 남는다) */
+    val favoriteCardIds: Set<Int> = emptySet(),
+    // ── 👑 주간 속성 보스 레이드 (2026-11-29 v0.8.0) ──
+    /** 이번 주 번호 (에포크 7일 단위) — 앱 시작·레이드 화면 진입 때 갱신된다 */
+    val raidWeekIndex: Int = 0,
+    /** 이번 주 남은 일수 (오늘 포함) — 화면 표시용, 주가 바뀌면 함께 갱신된다 */
+    val raidDaysLeft: Int = WeeklyRaidEngine.WEEK_DAYS,
+    /** 격파한 주 목록 — 같은 주 첫 격파에만 온전한 조각을 준다 */
+    val raidClearedWeeks: List<Int> = emptyList(),
+    val raidAttempts: Int = 0,
+    val raidWins: Int = 0,
+    /** 지금 전투가 레이드 전투인지 (승리 정산이 레이드 보상으로 갈라진다) */
+    val isRaidBattle: Boolean = false,
+    /** 레이드 결과 오버레이가 떠 있는지 — 주 버튼이 레이드 화면으로 돌아간다 */
+    val isRaidResult: Boolean = false,
+    val raidMessage: String? = null,
+    // ── 💾 저장 복구 안내 (2026-11-29 v0.8.0) ──
+    /**
+     * 저장 파일을 읽을 수 없어 새 게임으로 시작했을 때의 안내.
+     * null 이 아니면 로비에 배너가 뜨고, **사용자가 확인하기 전에는 저장 파일을 덮어쓰지 않는다**
+     * (원본은 `dual_gate_save.dat.bak` 으로 보관되어 있다).
+     */
+    val saveRecoveryNotice: String? = null
 ) {
     /** 생존 아군 수 (오의 조건 판정용) */
     val aliveSurvivorCount: Int get() = party.count { it.isAlive }
@@ -579,6 +615,36 @@ data class TcgGameState(
     /** 덱 총 전투력 표기 합계 (카드 전투력/100 합) — 상단 DECK 배지 */
     val deckDisplayPower: Int get() = DeckAutoBuilder.displayTotalPower(equippedCards)
 
+    // ── 🧩 조합 시너지 (2026-11-29 v0.8.0) — 편성한 카드 조합으로 전투 버프가 켜진다 ──
+
+    /** 지금 편성에 켜진 시너지 목록 (강한 순 최대 3개) */
+    val activeSynergies: List<DeckSynergy>
+        get() = DeckSynergyEngine.active(equippedCards)
+
+    /** 시너지 공격 보너스 (%) — 공격 피해에 곱해진다 */
+    val synergyAttackPercent: Int get() = DeckSynergyEngine.attackBonusPercent(equippedCards)
+
+    /** 시너지 방어 보너스 (%) — 받는 피해 감소에 더해잔다 */
+    val synergyDefensePercent: Int get() = DeckSynergyEngine.defenseBonusPercent(equippedCards)
+
+    /** 편성 화면 한 줄 요약 (`🔥 화염 결속 · 🌈 오색 만화경 → 공격 +27%`) */
+    val synergySummaryLine: String get() = DeckSynergyEngine.summaryLine(equippedCards)
+
+    // ── 👑 주간 속성 보스 레이드 (2026-11-29 v0.8.0) ──
+
+    /** 이번 주 보스 (5속성 순환) */
+    val raidBoss: WeeklyRaidEngine.RaidBoss get() = WeeklyRaidEngine.bossForWeek(raidWeekIndex)
+
+    /** 이번 주 보스를 이미 격파했는지 */
+    val isRaidClearedThisWeek: Boolean
+        get() = WeeklyRaidEngine.isClearedThisWeek(raidClearedWeeks, raidWeekIndex)
+
+    /** 이번 주 유리 속성 — 이 속성으로 때리면 추가 피해 */
+    val raidAdvantageElement: Element? get() = raidBoss.advantageElement
+
+    /** 이번 주 첫 격파가 주는 조각 수 */
+    val raidFirstClearShards: Int get() = raidBoss.shardReward
+
     /** 슬롯 0~11 중 배치된 카드 (없으면 null) */
     fun memberAt(slotIndex: Int): PartyMember? = party.firstOrNull { it.slotIndex == slotIndex }
 
@@ -621,7 +687,6 @@ data class TcgGameState(
     val needsRescue: Boolean
         get() = ownedCards.size < EmergencySupplyEngine.MIN_OWNED_CARDS &&
             (reincarnationPool.isNotEmpty() || supplyOffer.isOffered)
-
     /** 덱 총 전투력 (ATK + DEF 합계) — 스테이지 권장 전투력과 비교하는 값 */
     val deckTotalPower: Int get() = equippedCards.sumOf { it.atk + it.def }
 
@@ -819,6 +884,15 @@ data class TcgGameState(
                 add(LobbyAlert("[홀림] ${combatPenalty.totalStacks}", LobbyDestination.COLLECTION, true))
             }
             if (isChapter2Unlocked) add(LobbyAlert("제2장 프롤로그", LobbyDestination.SCENARIO))
+            // 2026-11-29 v0.8.0 — 이번 주 레이드 보스가 아직이면 알린다(주 1회 조각 보상)
+            if (!isRaidClearedThisWeek) {
+                add(
+                    LobbyAlert(
+                        "주간 레이드 · ${raidBoss.name} (${raidBoss.element.displayName})",
+                        LobbyDestination.RAID
+                    )
+                )
+            }
         }
 
     companion object {
@@ -877,7 +951,17 @@ class TcgGameViewModel(
      * 진행 상태 자동 저장소 — 넘기면 상태가 바뀔 때마다 저장하고, 생성 시 저장본을 복원한다.
      * null 이면 저장하지 않는다(단위 테스트·데모 기본값).
      */
-    private val saveStore: SaveStore? = null
+    private val saveStore: SaveStore? = null,
+    /**
+     * 2026-11-29 v0.8.0 — 세이브 쓰기 디스패처.
+     *
+     * 앱은 `Dispatchers.IO` 를 넣어 **상태 변경 저장을 UI 스레드 밖에서 디바운스**한다(자동전투 배속 중
+     * 화면이 끓는 문제 해결). null 이면 예전처럼 그 자리에서 동기 저장이라, 단위 테스트는
+     * 넘기지 않기만 하면 결정적으로 동작한다.
+     */
+    private val saveDispatcher: CoroutineDispatcher? = null,
+    /** 상태 변경 → 파일 쓰기까지의 디바운스 간격 (300~400ms) */
+    private val saveDebounceMillis: Long = SaveWriter.DEFAULT_DEBOUNCE_MILLIS
 ) : ViewModel() {
 
     /** 시작 보유 카드 — 저코스트 풀에서 무작위 3장 (또는 테스트 지정 목록) */
@@ -916,14 +1000,30 @@ class TcgGameViewModel(
     )
     val uiState: StateFlow<TcgGameState> = _uiState.asStateFlow()
 
-    /** 마지막으로 저장소에 쓴 내용 (같은 내용을 다시 쓰지 않기 위한 비교용) */
-    private var lastPersisted: String? = null
+    /**
+     * 세이브 쓰기 스케줄러 — 상태 변경은 디바운스 후 IO 에서, onStop 은 [saveNow] 로 즉시 확정한다.
+     */
+    private val saveScope: CoroutineScope? = saveDispatcher?.let { CoroutineScope(SupervisorJob() + it) }
+    private val saveWriter: SaveWriter = SaveWriter(saveStore, saveScope, saveDebounceMillis)
 
     init {
         starterCards.forEach { lifecycleEngine.registerOwnedCard(it) }
+        // 2026-11-29 v0.8.0 — 이번 주 레이드 보스를 오늘 날짜 기준으로 맞춘다
+        _uiState.update {
+            it.copy(
+                raidWeekIndex = WeeklyRaidEngine.weekIndex(todayEpochDay()),
+                raidDaysLeft = WeeklyRaidEngine.daysLeftInWeek(todayEpochDay())
+            )
+        }
         restoreSavedProgress()
         // 보유 기간 친밀도(하루 +1) 정산 — 앱을 다시 켰을 때 지난 날짜만큼만
         claimHoldingBond()
+    }
+
+    /** ViewModel 이 사라질 때 디바운스 대기 작업도 정리 (마지막 상태는 onStop 의 saveNow 가 확정) */
+    override fun onCleared() {
+        saveScope?.cancel()
+        super.onCleared()
     }
 
     /**
@@ -993,13 +1093,24 @@ class TcgGameViewModel(
 
     /**
      * 저장본을 시작 상태 위에 덮어쓴다.
-     * 저장 파일이 없거나 손상·구버전이면 아무것도 하지 않고 신규 시작 상태를 그대로 쓴다(크래시 없음).
+     *
+     * 2026-11-29 v0.8.0 — 저장 파일을 읽을 수 없거나 복원이 깨지면 **새 게임으로 조용히 덮어쓰지 않고**
+     * 원본을 `dual_gate_save.dat.bak` 으로 보존한 뒤 로비에 안내 배너를 띄운다
+     * ([TcgGameState.saveRecoveryNotice]). 사용자가 확인하기 전까지는 저장하지 않는다.
      */
     private fun restoreSavedProgress() {
         val store = saveStore ?: return
         val text = runCatching { store.read() }.getOrNull() ?: return
-        val saved = SaveCodec.decode(text) ?: return
-        val restored = runCatching { saved.restoreInto(_uiState.value) }.getOrNull() ?: return
+        val saved = SaveCodec.decode(text)
+        if (saved == null || saved.cards.isEmpty()) {
+            markSaveBroken(store)
+            return
+        }
+        val restored = runCatching { saved.restoreInto(_uiState.value) }.getOrNull()
+        if (restored == null) {
+            markSaveBroken(store)
+            return
+        }
         // 보유 카드·환생 풀을 상실 판정 엔진에도 그대로 등록해 이후 전투가 정상 동작하게 한다.
         // (시작 카드는 같은 번호가 복원 카드로 바뀌므로 먼저 비운다)
         lifecycleEngine.collection.cards.clear()
@@ -1008,8 +1119,39 @@ class TcgGameViewModel(
         restored.reincarnationPool.forEach {
             lifecycleEngine.collection.reincarnationPool[it.templateId] = it
         }
-        lastPersisted = text
+        saveWriter.markPersisted(text)
         _uiState.value = restored
+    }
+
+    /**
+     * 복원할 수 없는 저장을 만났을 때 — 원본을 백업으로 남기고 로비 안내 배너를 준비한다.
+     * (백업 이름을 안내문에 넣어, 나중에 텍스트로 되살릴 수 있게 한다)
+     */
+    private fun markSaveBroken(store: SaveStore) {
+        val backupName = runCatching { store.backupBroken() }.getOrNull()
+        saveWriter.markPersisted(null)
+        val where = backupName?.let { "`$it`" } ?: "백업 실패(원본이 없거나 읽을 수 없음)"
+        _uiState.update { s ->
+            s.copy(
+                saveRecoveryNotice = "저장 파일을 읽을 수 없습니다. 원본은 $where 로 보관했고 지금은 새 게임으로 시작합니다. " +
+                    "「확인」을 누르면 이 상태로 진행을 저장하고, 이전 진행은 [설정 → 📥 세이브 가져오기]로 되살릴 수 있습니다.",
+                statusMessage = "[저장 복구] 저장 파일을 읽을 수 없어 원본을 보관했습니다 — 안내를 확인해 주세요."
+            )
+        }
+    }
+
+    /** 저장 복구 안내 닫기 — 이제부터 이 상태로 저장한다 */
+    fun dismissSaveRecoveryNotice() {
+        updateState { s ->
+            if (s.saveRecoveryNotice == null) {
+                s
+            } else {
+                s.copy(
+                    saveRecoveryNotice = null,
+                    statusMessage = "[저장] 새 진행을 저장합니다. 이전 원본은 `dual_gate_save.dat.bak` 에 남아 있습니다."
+                )
+            }
+        }
     }
 
     /**
@@ -1021,23 +1163,31 @@ class TcgGameViewModel(
         persist()
     }
 
-    /** 지금 상태를 저장한다 (변경이 없으면 쓰지 않는다) */
+    /**
+     * 지금 상태를 저장한다 — 2026-11-29 v0.8.0: 파일 입출력을 **IO 스레드로 내리고 디바운스**한다.
+     * (자동전투 배속 중에도 UI 스레드가 저장 I/O 로 막히지 않는다)
+     */
     private fun persist() {
-        val store = saveStore ?: return
-        val payload = runCatching { SaveCodec.encode(_uiState.value.toGameSave()) }.getOrNull() ?: return
-        if (payload == lastPersisted) return
-        store.write(payload)
-        lastPersisted = payload
+        if (saveStore == null) return
+        // 복구 안내를 띄운 상태에서는 원본을 절대 덮어쓰지 않는다(사용자가 확인해야 저장 재개)
+        if (_uiState.value.saveRecoveryNotice != null) return
+        val snapshot = _uiState.value
+        saveWriter.schedule { SaveCodec.encode(snapshot.toGameSave()) }
     }
 
     /**
      * 즉시 저장 — 화면이 백그라운드로 갈 때 MainActivity 가 호출한다.
-     * (평소에는 상태가 바뀔 때마다 자동 저장되므로 마지막 상태를 확정하는 용도)
+     * 디바운스 대기분을 버리고 **지금 상태를 그 자리에서** 확정한다(프로세스가 곧 죽어도 남게).
      */
     fun saveNow() {
-        lastPersisted = null
-        persist()
+        if (saveStore == null) return
+        if (_uiState.value.saveRecoveryNotice != null) return
+        val snapshot = _uiState.value
+        saveWriter.saveNow { SaveCodec.encode(snapshot.toGameSave()) }
     }
+
+    /** 디바운스 대기 중인 저장이 있는지 (테스트·「저장 중」 표시용) */
+    fun hasPendingSave(): Boolean = saveWriter.hasPending()
 
     /**
      * 「새 게임」 — 진행을 모두 지우고 시작 상태로 되돌린다.
@@ -1045,7 +1195,7 @@ class TcgGameViewModel(
      */
     fun resetGame() {
         saveStore?.clear()
-        lastPersisted = null
+        saveWriter.markPersisted(null)
 
         // 무작위로 새 스타팅 3인방을 다시 뽑아 진짜 처음부터 시작한다.
         val freshCards = TcgGameViewModel.initialOwnedCards(random, initialBondLevel)
@@ -1211,8 +1361,12 @@ class TcgGameViewModel(
     }
 
     fun openScreen(destination: LobbyDestination) {
+        val today = todayEpochDay()
         updateState { s ->
             s.copy(
+                // 주가 바뀐 뒤 처음 화면을 열 때 레이드 보스도 함께 갱신된다
+                raidWeekIndex = WeeklyRaidEngine.weekIndex(today),
+                raidDaysLeft = WeeklyRaidEngine.daysLeftInWeek(today),
                 currentScreen = destination,
                 isInfoPanelOpen = false,
                 audioScene = audioSceneOf(s.copy(currentScreen = destination)),
@@ -1231,6 +1385,9 @@ class TcgGameViewModel(
             s.copy(
                 currentScreen = LobbyDestination.LOBBY,
                 isInfoPanelOpen = false,
+                // 레이드 도중 로비로 나가도 레이드 모드 표시는 풀린다(다시 도전은 레이드 화면에서)
+                isRaidBattle = false,
+                isRaidResult = false,
                 audioScene = AudioScene.LOBBY,
                 statusMessage = "[메인 로비] ${s.lobbyHeroProfile?.displayName ?: s.lobbyHero.name}이(가) 기다리고 있었습니다."
             )
@@ -1750,6 +1907,12 @@ class TcgGameViewModel(
             }
             // 턴에 따라 공격자를 순환
             val attacker = attackers[(s.turn - 1) % attackers.size]
+            // 2026-11-29 v0.8.0 — 조합 시너지 · 주간 레이드 유리 속성 보너스
+            val raidBonus = if (s.isRaidBattle) {
+                WeeklyRaidEngine.advantageBonusPercent(attacker.card.element, s.enemyElement)
+            } else {
+                0
+            }
             val outcome = SquadBattleEngine.playerAttack(
                 attackerAtk = attacker.card.atk,
                 attackerElement = attacker.card.element,
@@ -1757,7 +1920,9 @@ class TcgGameViewModel(
                 units = s.enemyUnits,
                 penaltyAttackReductionPercent = s.combatPenalty.attackReductionPercent,
                 intelBonusPercent = s.intelBonusPercent,
-                summonBuffPercent = s.summonBuffPercent
+                summonBuffPercent = s.summonBuffPercent,
+                synergyBonusPercent = s.synergyAttackPercent,
+                raidBonusPercent = raidBonus
             )
             val finalDamage = outcome.damage
             val newMana = s.mana.copy(currentMana = s.mana.currentMana - 1)
@@ -1769,6 +1934,8 @@ class TcgGameViewModel(
                     "(상성 ${outcome.multiplier}x" +
                     (if (s.intelBonusPercent > 0) ", 급소 +${s.intelBonusPercent}%" else "") +
                     (if (s.summonBuffPercent > 0) ", 현실 소환 +${s.summonBuffPercent}%" else "") +
+                    (if (s.synergyAttackPercent > 0) ", 시너지 +${s.synergyAttackPercent}%" else "") +
+                    (if (raidBonus > 0) ", 주간 유리 속성 +$raidBonus%" else "") +
                     (if (s.combatPenalty.isCharmed) ", 홀림 -${s.combatPenalty.attackReductionPercent}%" else "") +
                     ")" +
                     (if (outcome.killed) " · ${outcome.targetName} 격파!" else "") +
@@ -1907,21 +2074,26 @@ class TcgGameViewModel(
         updateState { s -> if (s.isAutoBattle) s.copy(isAutoBattle = false) else s }
     }
 
-    /** ⏩ 전투 배속 지정 (1x / 2x) — 컷인·타격 이펙트 시간이 함께 줄어든다 */
+    /** ⏩ 전투 배속 지정 (1x / 2x / 즉시) — 컷인·타격 이펙트 시간이 함께 줄어든다 */
     fun setBattleSpeed(speed: BattleSpeed) {
         updateState { s ->
             if (s.battleSpeed == speed) return@updateState s
             s.copy(
                 battleSpeed = speed,
-                statusMessage = "⏩ 전투 배속 ${speed.label} — 컷인 " +
+                statusMessage = if (speed.showsCutIn) {
+                    "⏩ 전투 배속 ${speed.label} — 컷인 " +
                         "${BattleAutoDecor.cutInMillis(speed)}ms · 자동 스텝 " +
                         "${BattleAutoDecor.stepIntervalMillis(speed)}ms"
+                } else {
+                    "⚡ 연출 끄기(즉시) — 컷인 없이 자동 스텝 " +
+                        "${BattleAutoDecor.stepIntervalMillis(speed)}ms 로 결과만 빠르게 진행"
+                }
             )
         }
     }
 
-    /** ⏩ 배속 토글 (1x ↔ 2x) */
-    fun toggleBattleSpeed() = setBattleSpeed(_uiState.value.battleSpeed.toggled())
+    /** ⏩ 배속 토글 — 1x → 2x → 즉시(연출 끄기) → 1x */
+    fun toggleBattleSpeed() = setBattleSpeed(_uiState.value.battleSpeed.next())
 
     /**
      * 자동 전투 1스텝 — [BattleAutoPilot] 이 고른 행동을 실제로 실행한다.
@@ -2014,6 +2186,10 @@ class TcgGameViewModel(
             battleResult = panel,
             lastBattleLostCards = lostCards,
             isAutoBattle = false,
+            // v0.8.0 — 레이드 전투에서 전멸하면 모드 표시를 풀고 안내만 남긴다(재도전 가능)
+            isRaidBattle = false,
+            raidMessage = if (s.isRaidBattle) "[주간 레이드] 패배 — 덱을 보강해 다시 도전하세요(" +
+                "이번 주 보스 ${s.raidBoss.name})" else s.raidMessage,
             statusMessage = "[전투 패배] ${s.enemyName}에게 밀렸습니다. — 잃은 동료는 무료 재계약으로 되찾을 수 있습니다."
         )
     }
@@ -2132,6 +2308,60 @@ class TcgGameViewModel(
             }
         }
 
+        if (s.isRaidBattle) {
+            // ── 👑 주간 속성 보스 레이드 격파 정산 (2026-11-29 v0.8.0) ──
+            val boss = WeeklyRaidEngine.bossForWeek(s.raidWeekIndex)
+            val firstClear = !WeeklyRaidEngine.isClearedThisWeek(s.raidClearedWeeks, s.raidWeekIndex)
+            val raidReward = WeeklyRaidEngine.reward(boss, firstClear)
+            val heroCard = state.party.firstOrNull()?.card ?: state.ownedCards.firstOrNull()
+            state = state.copy(
+                shards = state.shards.add(raidReward.shardCardId, raidReward.shardCount),
+                gold = state.gold + raidReward.gold,
+                gems = state.gems + raidReward.gems,
+                raidClearedWeeks = if (firstClear) {
+                    WeeklyRaidEngine.withClearedWeek(state.raidClearedWeeks, s.raidWeekIndex)
+                } else {
+                    state.raidClearedWeeks
+                },
+                raidWins = state.raidWins + 1,
+                isRaidBattle = false,
+                isRaidResult = true,
+                activeStage = null,
+                raidMessage = if (firstClear) {
+                    "[주간 레이드] ${boss.displayName} 첫 격파! ${raidReward.label} — 이번 주 보상 수령 완료"
+                } else {
+                    "[주간 레이드] ${boss.displayName} 재격파 — ${raidReward.label}"
+                },
+                battleLog = state.battleLog + listOf(
+                    if (firstClear) {
+                        "[주간 레이드] ${boss.displayName} 첫 격파 — ${raidReward.label} (조각으로 연성 가능)"
+                    } else {
+                        "[주간 레이드] ${boss.displayName} 재격파 — ${raidReward.label}"
+                    }
+                ),
+                battleResult = BattleResultPanel(
+                    outcome = BattleOutcome.VICTORY,
+                    stageNumber = 0,
+                    stageName = "주간 레이드",
+                    bossKind = com.game.tcg.core.model.BossKind.NONE,
+                    badge = if (firstClear) "👑 주간 레이드 첫 격파" else "👑 주간 레이드 재격파",
+                    subtitle = "${boss.displayName} · ${boss.element.displayName}",
+                    heroCardId = heroCard?.id,
+                    heroName = heroCard?.name ?: "계약자",
+                    heroQuote = "이번 주의 ${boss.element.displayName} 보스를 넘었어요. 유리 속성을 맞춘 덱이 통했네요!",
+                    rewardLines = buildList {
+                        add("🧩 ${boss.name} 조각 +${raidReward.shardCount}")
+                        add("🪙 ${raidReward.gold}G")
+                        if (raidReward.gems > 0) add("💎 ${raidReward.gems}")
+                    },
+                    hints = emptyList(),
+                    primaryLabel = "레이드 화면 ▸",
+                    nextStageNumber = null
+                ),
+                statusMessage = "[주간 레이드] ${boss.displayName} 격파 — ${raidReward.label}"
+            )
+        }
+
         if (s.isDemonLordBattle) {
             val afterDefeat = temptationEngine.onDemonLordDefeated(
                 DemonLordRegistry.LILITH.copy(),
@@ -2202,12 +2432,14 @@ class TcgGameViewModel(
                 val edgeElements = party.filter { it.isAlive && it.isFrontRow }.ifEmpty { party.filter { it.isAlive } }
                     .map { it.card.element }
                 val frontPenalty = if (victim.isFrontRow) s.frontRowDefensePenaltyPercent else 0
+                // 2026-11-29 v0.8.0 — 조합 시너지 방어 보너스도 받는 피해 감소에 합산한다
+                val synergyDefense = s.synergyDefensePercent
                 val mitigated = SquadBattleEngine.enemyHitDamage(
                     unitAtk = enemyUnit.atk,
                     unitElement = enemyUnit.element,
                     frontElements = edgeElements,
                     damageTakenIncreasePercent = s.combatPenalty.damageTakenIncreasePercent,
-                    defenseBonusPercent = s.defenseBonusPercent,
+                    defenseBonusPercent = s.defenseBonusPercent + synergyDefense,
                     frontRowDecayPercent = frontPenalty
                 )
                 val newHp = (victim.hp - mitigated).coerceAtLeast(0)
@@ -2219,6 +2451,7 @@ class TcgGameViewModel(
                         "(적 카드 공격력 ${enemyUnit.atk}" +
                         (if (s.combatPenalty.damageTakenIncreasePercent > 0) ", 받는 피해 +${s.combatPenalty.damageTakenIncreasePercent}%" else "") +
                         (if (s.defenseBonusPercent > 0) ", 방어 보너스 -${s.defenseBonusPercent}%" else "") +
+                        (if (synergyDefense > 0) ", 시너지 방어 -$synergyDefense%" else "") +
                         (if (frontPenalty > 0) ", 전열 결손 방어 -$frontPenalty%" else "") +
                         ") · 잔여 HP $newHp/${victim.maxHp}"
 
@@ -2816,6 +3049,175 @@ class TcgGameViewModel(
 
     /** 지금 도전할 앞 스테이지로 바로 출전 */
     fun startFrontStageBattle(): Boolean = startStageBattle()
+
+    // ──────────────────────────────────────────────────────────────
+    // 👑 주간 속성 보스 레이드 (2026-11-29 v0.8.0)
+    // ──────────────────────────────────────────────────────────────
+
+    /** 이번 주 번호를 오늘 날짜로 새로 고진다 — 주가 바뀌면 보스도 바뀐다 */
+    fun refreshRaidWeek() {
+        val today = todayEpochDay()
+        val week = WeeklyRaidEngine.weekIndex(today)
+        val daysLeft = WeeklyRaidEngine.daysLeftInWeek(today)
+        updateState { s ->
+            if (s.raidWeekIndex == week && s.raidDaysLeft == daysLeft) {
+                s
+            } else if (s.raidWeekIndex == week) {
+                s.copy(raidDaysLeft = daysLeft)
+            } else {
+                s.copy(
+                    raidWeekIndex = week,
+                    raidDaysLeft = daysLeft,
+                    statusMessage = "[주간 레이드] 새 주가 시작됐습니다 — ${WeeklyRaidEngine.bossForWeek(week).displayName}"
+                )
+            }
+        }
+    }
+
+    /**
+     * 이번 주 보스에게 도전 — 적 진영은 **보스 1장**(큰 HP)으로 구성된다.
+     * 이번 주 유리 속성으로 때리면 상성 배율에 +[WeeklyRaidEngine.ADVANTAGE_BONUS_PERCENT]% 가 붙는다.
+     */
+    fun startWeeklyRaidBattle(): Boolean {
+        var started = false
+        updateState { s ->
+            val week = WeeklyRaidEngine.weekIndex(todayEpochDay())
+            val boss = WeeklyRaidEngine.bossForWeek(week)
+            if (s.party.none { it.isAlive && it.isFrontRow }) {
+                return@updateState s.copy(
+                    raidWeekIndex = week,
+                    raidMessage = "[출전 불가] 전열에 살아 있는 카드가 없습니다. 덱 편성에서 카드를 배치하세요.",
+                    statusMessage = "[주간 레이드] 출전할 전열 카드가 없습니다."
+                )
+            }
+            started = true
+            val base = creditBattleDeployment(s)
+            base.copy(
+                raidWeekIndex = week,
+                raidDaysLeft = WeeklyRaidEngine.daysLeftInWeek(todayEpochDay()),
+                isRaidBattle = true,
+                isRaidResult = false,
+                raidAttempts = base.raidAttempts + 1,
+                activeStage = null,
+                enemyName = boss.displayName,
+                enemyElement = boss.element,
+                enemyUnits = listOf(
+                    // 레이드 보스는 **1장** — 큰 HP 를 여러 턴에 걸쳐 깎는 보스전이다
+                    EnemyUnit(
+                        slot = 0,
+                        cardId = boss.cardId,
+                        name = boss.displayName,
+                        element = boss.element,
+                        hp = boss.maxHp,
+                        maxHp = boss.maxHp,
+                        atk = boss.atk,
+                        isFront = true,
+                        isBoss = true
+                    )
+                ),
+                enemyAtk = boss.atk,
+                isDemonLordBattle = false,
+                isChapter2BossBattle = false,
+                turn = 1,
+                mana = ManaState(1, 1),
+                party = freshParty(base),
+                retreatInfo = BattleRetreatInfo(turn = 1),
+                isAutoBattle = true,
+                battleResult = null,
+                lastBattleLostCards = 0,
+                lastCutIn = null,
+                pairUltimateUsedThisBattle = false,
+                pairUltimateBanner = null,
+                pairUltimateBannerSubtitle = null,
+                pendingLootGold = 0,
+                pendingLootGems = 0,
+                currentScreen = LobbyDestination.BATTLE,
+                audioScene = AudioScene.BOSS,
+                raidMessage = "[주간 레이드] ${boss.displayName} — HP ${boss.maxHp} · 이번 주 유리 속성 " +
+                    (boss.advantageElement?.displayName ?: "없음") +
+                    " (+${WeeklyRaidEngine.ADVANTAGE_BONUS_PERCENT}% 피해)",
+                battleLog = base.battleLog + listOf(
+                    "[주간 레이드 $week] ${boss.displayName} 도전 — 보스 HP ${boss.maxHp} / 턴당 공격 ${boss.atk} · 속성 ${boss.element.displayName}",
+                    "유리 속성 ${boss.advantageElement?.displayName ?: "없음"} 으로 때리면 +${WeeklyRaidEngine.ADVANTAGE_BONUS_PERCENT}% 추가 피해 · 시너지 ${base.synergyAttackPercent}%"
+                ),
+                statusMessage = "[주간 레이드] ${boss.displayName} 도전 — 유리 속성 ${boss.advantageElement?.displayName ?: "없음"}"
+            )
+        }
+        return started
+    }
+
+    /** 레이드 결과 오버레이 닫기 → 레이드 화면으로 복귀 */
+    fun closeRaidResult() {
+        val daysLeft = WeeklyRaidEngine.daysLeftInWeek(todayEpochDay())
+        updateState { s ->
+            s.copy(
+                battleResult = null,
+                isRaidResult = false,
+                currentScreen = LobbyDestination.RAID,
+                audioScene = AudioScene.LOBBY,
+                statusMessage = "[주간 레이드] ${s.raidBoss.displayName} — " +
+                    (if (s.isRaidClearedThisWeek) "이번 주 격파 완료 · 남은 ${daysLeft}일" else "이번 주 남은 ${daysLeft}일")
+            )
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────
+    // ⭐ 도감 즐겨찾기 (2026-11-29 v0.8.0)
+    // ──────────────────────────────────────────────────────────────
+
+    /** ⭐ 즐겨찾기 토글 — 저장에 남아 앱을 꼐다 켜도 유지된다 */
+    fun toggleFavorite(cardId: Int) {
+        updateState { s ->
+            val next = CollectionCatalog.toggleFavorite(s.favoriteCardIds, cardId)
+            s.copy(
+                favoriteCardIds = next,
+                statusMessage = if (cardId in next) {
+                    "[도감] #$cardId ${shortName(cardId, "캐릭터")} 즐겨찾기 추가"
+                } else {
+                    "[도감] #$cardId ${shortName(cardId, "캐릭터")} 즐겨찾기 해제"
+                }
+            )
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────
+    // 💾 세이브 텍스트 내보내기 / 가져오기 (2026-11-29 v0.8.0)
+    // ──────────────────────────────────────────────────────────────
+
+    /** 📤 현재 진행을 클립보드에 넣을 텍스트로 만든다 */
+    fun exportSaveText(): String = SaveTransfer.export(_uiState.value.toGameSave())
+
+    /** 📥 붙여넣은 텍스트 검사 — 복원 전 확인 다이얼로그에 쓴다 */
+    fun inspectSaveText(text: String?): SaveImportPreview = SaveTransfer.inspect(text)
+
+    /**
+     * 📥 확인된 텍스트로 진행을 덮어쓴다 — 성공하면 true.
+     * (덮어쓰기이므로 화면에서 **확인 다이얼로그를 거친 뒤**만 부른다)
+     */
+    fun importSaveText(text: String): Boolean {
+        val preview = SaveTransfer.inspect(text)
+        val save = preview.save ?: return false
+        val restored = runCatching { save.restoreInto(_uiState.value) }.getOrNull() ?: return false
+        lifecycleEngine.collection.cards.clear()
+        lifecycleEngine.collection.reincarnationPool.clear()
+        restored.ownedCards.forEach { lifecycleEngine.registerOwnedCard(it) }
+        restored.reincarnationPool.forEach {
+            lifecycleEngine.collection.reincarnationPool[it.templateId] = it
+        }
+        _uiState.value = restored.copy(
+            saveRecoveryNotice = null,
+            raidWeekIndex = WeeklyRaidEngine.weekIndex(todayEpochDay()),
+            raidDaysLeft = WeeklyRaidEngine.daysLeftInWeek(todayEpochDay()),
+            isRaidBattle = false,
+            isRaidResult = false,
+            statusMessage = "[세이브 복원] 붙여넣은 세이브로 진행을 복원했습니다. (${preview.message})",
+            battleLog = restored.battleLog + "[세이브 복원] ${preview.message}"
+        )
+        // 복원 결과는 그 자리에서 파일로 확정한다(다음 실행에 반드시 살아 있게)
+        saveWriter.markPersisted(null)
+        saveNow()
+        return true
+    }
 
     // ──────────────────────────────────────────────────────────────
     // 메인 루프 ②: 카드팩 상점 — 구매·개봉 → 신규 캐릭터 / 중복 조각

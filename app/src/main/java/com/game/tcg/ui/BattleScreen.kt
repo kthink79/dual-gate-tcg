@@ -151,6 +151,13 @@ fun BattleScreen(
         val cut = state.lastCutIn ?: return@LaunchedEffect
         if (cut.tick == entryTick) return@LaunchedEffect
         val speed = state.battleSpeed
+        // 2026-11-29 v0.8.0 — 「연출 끄기(즉시)」 모드는 컷인·피격 연출을 생략한다(HP·로그만 갱신)
+        if (!speed.showsCutIn) {
+            activeCutIn = null
+            enemyHit = null
+            allyHit = null
+            return@LaunchedEffect
+        }
         // 공격이 시작되면 맞는 쪽 진영 탭으로 자동 전환 — 타격 연출이 보이도록
         gridTab = if (cut.fromEnemy) BATTLE_TAB_ALLY else BATTLE_TAB_ENEMY
         activeCutIn = cut

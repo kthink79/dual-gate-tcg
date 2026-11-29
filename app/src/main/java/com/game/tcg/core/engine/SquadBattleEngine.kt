@@ -43,7 +43,10 @@ object SquadBattleEngine {
         units: List<EnemyUnit>,
         penaltyAttackReductionPercent: Int = 0,
         intelBonusPercent: Int = 0,
-        summonBuffPercent: Int = 0
+        summonBuffPercent: Int = 0,
+        // 2026-11-29 v0.8.0 — 조합 시너지 · 주간 레이드 유리 속성 추가 피해 (%)
+        synergyBonusPercent: Int = 0,
+        raidBonusPercent: Int = 0
     ): AttackOutcome {
         val targetIndex = EnemySquad.focusIndex(units)
         if (targetIndex < 0) {
@@ -55,7 +58,9 @@ object SquadBattleEngine {
         val ultimateBonus = if (ultimate) 1.25 else 1.0
         val intel = 1.0 + intelBonusPercent / 100.0
         val summon = 1.0 + summonBuffPercent / 100.0
-        val damage = (attackerAtk * penaltyMultiplier * multiplier * ultimateBonus * intel * summon)
+        val synergy = 1.0 + synergyBonusPercent.coerceAtLeast(0) / 100.0
+        val raid = 1.0 + raidBonusPercent.coerceAtLeast(0) / 100.0
+        val damage = (attackerAtk * penaltyMultiplier * multiplier * ultimateBonus * intel * summon * synergy * raid)
             .toInt()
             .coerceAtLeast(1)
         val updated = units.mapIndexed { index, unit ->

@@ -55,6 +55,9 @@ class BattleAutoAndCutInTest {
 
         vm.toggleBattleSpeed()
         assertEquals(BattleSpeed.X2, vm.uiState.value.battleSpeed)
+        // 2026-11-29 v0.8.0 — 3단계 순환: 1x → 2x → 즉시(연출 끄기) → 1x
+        vm.toggleBattleSpeed()
+        assertEquals(BattleSpeed.INSTANT, vm.uiState.value.battleSpeed)
         vm.toggleBattleSpeed()
         assertEquals(BattleSpeed.X1, vm.uiState.value.battleSpeed)
 

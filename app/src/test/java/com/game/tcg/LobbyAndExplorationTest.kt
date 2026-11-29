@@ -38,7 +38,11 @@ class LobbyAndExplorationTest {
         assertEquals(VisualState.BATTLE, state.lobbyVisual)
 
         assertEquals(
-            listOf(LobbyDestination.SCENARIO, LobbyDestination.STAGE, LobbyDestination.BATTLE, LobbyDestination.EXPLORATION),
+            // 2026-11-29 v0.8.0 — 좌측 레일에 「👑 주간 레이드」가 추가됐다
+            listOf(
+                LobbyDestination.SCENARIO, LobbyDestination.STAGE, LobbyDestination.RAID,
+                LobbyDestination.BATTLE, LobbyDestination.EXPLORATION
+            ),
             LobbyDestination.LEFT_ITEMS
         )
         assertEquals(
@@ -179,8 +183,12 @@ class LobbyAndExplorationTest {
     @Test
     fun `홀림 스택이 쌓이면 로비 경보가 시나리오 화면으로 안내한다`() {
         val vm = TcgGameViewModel()
-        assertEquals("처음에는 다음 스테이지 안내만 있다", 1, vm.uiState.value.lobbyAlerts.size)
-        assertEquals(LobbyDestination.STAGE, vm.uiState.value.lobbyAlerts.single().destination)
+        // 2026-11-29 v0.8.0 — 이번 주 레이드 미격파 안내가 기본으로 함께 뜬다
+        val initial = vm.uiState.value.lobbyAlerts
+        assertEquals("처음에는 다음 스테이지 안내 + 주간 레이드 안내", 2, initial.size)
+        assertEquals(LobbyDestination.STAGE, initial.first().destination)
+        assertEquals(LobbyDestination.RAID, initial.last().destination)
+        assertTrue(initial.last().label.contains("주간 레이드"))
 
         vm.gazeAtDemonLord()
 

@@ -3,6 +3,8 @@ package com.game.tcg.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,6 +172,9 @@ fun DeckBuilderScreen(
                     }
                 }
             }
+
+            // ── 🧩 조합 시너 1줄 (2026-11-29 v0.8.0) — 편성할 때 바로 보이는 전투 버프 ──
+            DeckSynergyStrip(state = state)
 
             // ── 탭 ──
             TcgTabBar(
@@ -743,4 +748,51 @@ private fun OutfitChip(
         accent = if (unlocked) Color(0xFFB388FF) else Color(0x66FFFFFF),
         onClick = { onSelect(visual) }
     )
+}
+
+/**
+ * 덱 위에 붙는 시너지 스트립 — 2026-11-29 v0.8.0.
+ *
+ * 켜진 시너지를 칩으로 보여 주고, 아직 없으면 "같은 속성 3장 · 5속성 · 마왕 조합"을 안내한다.
+ * 편성 화면에서 바로 보이므로 어떤 카드를 넣어야 버프가 켜지는지 시행착오가 줄어든다.
+ */
+@Composable
+private fun DeckSynergyStrip(state: TcgGameState) {
+    val active = state.activeSynergies
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🧩", fontSize = TcgType.LABEL.sp)
+        if (active.isEmpty()) {
+            Text(
+                "시너지 없음 — 같은 속성 3장 · 5속성 · 마왕 조합을 노려 보세요",
+                color = Color(0xCCFFFFFF),
+                fontSize = TcgType.LABEL.sp,
+                maxLines = 1
+            )
+        } else {
+            active.forEach { synergy ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x55FFD54F))
+                        .border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        "${synergy.icon} ${synergy.name} ${synergy.bonusLabel}",
+                        color = Color(0xFF2B1600),
+                        fontSize = TcgType.LABEL.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
 }

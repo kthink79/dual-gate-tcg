@@ -62,6 +62,7 @@ import com.game.tcg.ui.IntroStoryScreen
 import com.game.tcg.ui.LobbyDestination
 import com.game.tcg.ui.MainLobbyScreen
 import com.game.tcg.ui.PackShopScreen
+import com.game.tcg.ui.RaidScreen
 import com.game.tcg.ui.Pill
 import com.game.tcg.ui.RealWorldScreen
 import com.game.tcg.ui.ResponsiveLayout
@@ -72,6 +73,7 @@ import com.game.tcg.ui.TcgGameViewModel
 import com.game.tcg.ui.TcgType
 import com.game.tcg.persistence.FileSaveStore
 import com.game.tcg.persistence.SaveStore
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 
 /**
@@ -93,9 +95,11 @@ class MainActivity : ComponentActivity() {
             .getBoolean(IntroStoryEngine.PREF_INTRO_SEEN, false)
         // 진행 상태 자동 저장 — 앱 내부 저장소(filesDir)의 세이브 파일에서 복원하고,
         // 상태가 바뀔 때마다 그 파일에 다시 쓴다.
+        // 2026-11-29 v0.8.0 — 저장은 IO 스레드에서 350ms 디바운스로 (자동전투 배속 중 화면 끊김 제거)
         viewModel = TcgGameViewModel(
             introAlreadySeen = introSeen,
-            saveStore = FileSaveStore(File(filesDir, SaveStore.SAVE_FILE_NAME))
+            saveStore = FileSaveStore(File(filesDir, SaveStore.SAVE_FILE_NAME)),
+            saveDispatcher = Dispatchers.IO
         )
         setContent {
             MaterialTheme(
@@ -203,7 +207,12 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onCloseInfo = { audio.click(); viewModel.closeInfoPanel() },
                             // 🔊 아이콘·정보 패널의 BGM/SFX 토글 — 재생기와 화면 상태를 함께 맞춘다
                             onToggleBgm = { syncAudio(audio, viewModel) { it.toggleBgm() } },
-                            onToggleSfx = { syncAudio(audio, viewModel) { it.toggleSfx() } }
+                            onToggleSfx = { syncAudio(audio, viewModel) { it.toggleSfx() } },
+                            // 2026-11-29 v0.8.0 — 저장 복구 배너 · 세이브 텍스트 내보내기/가져오기
+                            onDismissSaveNotice = { audio.click(); viewModel.dismissSaveRecoveryNotice() },
+                            onExportSaveText = { viewModel.exportSaveText() },
+                            onInspectSaveText = { text -> viewModel.inspectSaveText(text) },
+                            onImportSaveText = { text -> viewModel.importSaveText(text) }
                         )
                         LobbyDestination.SCENARIO -> ScenarioScreen(
                             state = state,
@@ -237,12 +246,21 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onResultPrimary = {
                                 audio.click()
                                 val panel = viewModel.uiState.value.battleResult
-                                if (panel?.isVictory == true) viewModel.battleResultNextStage() else viewModel.retryStageFromResult()
+                                when {
+                                    // 👑 주간 레이드 결과 — 주 버튼은 레이드 화면으로 복귀
+                                    viewModel.uiState.value.isRaidResult -> viewModel.closeRaidResult()
+                                    panel?.isVictory == true -> viewModel.battleResultNextStage()
+                                    else -> viewModel.retryStageFromResult()
+                                }
                             },
                             onResultSecondary = {
                                 audio.click()
                                 val panel = viewModel.uiState.value.battleResult
-                                if (panel?.isVictory == true) viewModel.battleResultToLobby() else viewModel.battleResultToDeck()
+                                when {
+                                    viewModel.uiState.value.isRaidResult -> viewModel.closeRaidResult()
+                                    panel?.isVictory == true -> viewModel.battleResultToLobby()
+                                    else -> viewModel.battleResultToDeck()
+                                }
                             },
                             onResultGrowth = { audio.click(); viewModel.battleResultToGrowth() },
                             onResultDeck = { audio.click(); viewModel.battleResultToDeck() },
@@ -255,6 +273,11 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onOpenBattle = { viewModel.openScreen(LobbyDestination.BATTLE) },
                             onOpenCollection = { viewModel.openScreen(LobbyDestination.COLLECTION) },
                             onOpenRealWorld = { viewModel.openScreen(LobbyDestination.REAL_WORLD) }
+                        )
+                        LobbyDestination.RAID -> RaidScreen(
+                            state = state,
+                            onStartRaid = { audio.click(); viewModel.startWeeklyRaidBattle() },
+                            onOpenDeck = { audio.click(); viewModel.openScreen(LobbyDestination.DECK) }
                         )
                         LobbyDestination.STAGE -> StageScreen(
                             state = state,
@@ -328,7 +351,9 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onUpgrade = { id -> viewModel.upgradeCard(id) },
                             onCraft = { id -> viewModel.craftCharacter(id) },
                             onTranscend = { id -> viewModel.transcendCard(id) },
-                            onOpenShop = { viewModel.openScreen(LobbyDestination.SHOP) }
+                            onOpenShop = { viewModel.openScreen(LobbyDestination.SHOP) },
+                            // ⭐ 2026-11-29 v0.8.0 — 도감 즐겨찾기
+                            onToggleFavorite = { id -> viewModel.toggleFavorite(id) }
                         )
                         LobbyDestination.DECK -> DeckBuilderScreen(
                             state = state,

@@ -113,6 +113,12 @@ fun TcgGameState.toGameSave(): GameSave = GameSave(
     selectedVisual = selectedVisual.name,
     introSeen = introStory.hasSeenIntro,
     introReplayCount = introStory.replayCount,
+    // 2026-11-29 v0.8.0 — 즐겨찾기 · 주간 레이드 · 전투 배속
+    favorites = favoriteCardIds.sorted(),
+    raidClearedWeeks = raidClearedWeeks.sorted(),
+    raidAttempts = raidAttempts,
+    raidWins = raidWins,
+    battleSpeedLabel = battleSpeed.label,
     bgmEnabled = audioSettings.bgmEnabled,
     sfxEnabled = audioSettings.sfxEnabled,
     bgmVolume = audioSettings.bgmVolume,
@@ -328,6 +334,16 @@ fun GameSave.restoreInto(base: TcgGameState): TcgGameState {
             skipped = false,
             replayCount = introReplayCount.coerceAtLeast(0)
         ),
+        // 2026-11-29 v0.8.0 — 즐겨찾기(보유 카드만) · 주간 레이드 · 전투 배속 복원
+        // 즐겨찾기는 **미보유 캐릭터도** 허용한다(위시리스트) — 도감에 있는 번호만 남긴다
+        favoriteCardIds = favorites.filter { CardCatalog.find(it) != null }.toSet(),
+        raidClearedWeeks = raidClearedWeeks.filter { it > 0 }.distinct().sorted(),
+        raidAttempts = raidAttempts.coerceAtLeast(0),
+        raidWins = raidWins.coerceAtLeast(0),
+        battleSpeed = BattleSpeed.ofLabel(battleSpeedLabel),
+        isRaidBattle = false,
+        isRaidResult = false,
+        saveRecoveryNotice = null,
         audioSettings = audio,
         audioScene = AudioScene.LOBBY,
         currentScreen = LobbyDestination.LOBBY,

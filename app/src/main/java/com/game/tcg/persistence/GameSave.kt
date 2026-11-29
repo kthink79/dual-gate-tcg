@@ -87,6 +87,17 @@ data class GameSave(
     // ── 인트로 ──
     val introSeen: Boolean = false,
     val introReplayCount: Int = 0,
+    // ── 도감 즐겨찾기 (2026-11-29 v0.8.0) ──
+    /** ⭐ 즐겨찾기한 캐릭터 번호들 — 도감 검색·필터와 상세 화면이 함께 쓴다 */
+    val favorites: List<Int> = emptyList(),
+    // ── 주간 속성 보스 레이드 (2026-11-29 v0.8.0) ──
+    /** 격파한 주(에포크 주 번호) 목록 — 첫 격파 조각 보상을 주마다 한 번만 준다 */
+    val raidClearedWeeks: List<Int> = emptyList(),
+    val raidAttempts: Int = 0,
+    val raidWins: Int = 0,
+    // ── 전투 연출 설정 (2026-11-29 v0.8.0) ──
+    /** 마지막 전투 배속 라벨 (`1x` · `2x` · `즉시`) — 「연출 끄기」 토글이 앱을 껐다 켜도 유지된다 */
+    val battleSpeedLabel: String = "1x",
     // ── 오디오 ──
     val bgmEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
@@ -94,7 +105,12 @@ data class GameSave(
     val sfxVolume: Float = 0.90f
 ) {
     companion object {
-        /** 저장 포맷 버전 — 필드 구성이 바뀌면 올린다 */
+        /**
+         * 저장 포맷 버전.
+         *
+         * v0.8.0 에서 즐겨찾기·레이드·배속 키를 **덧붙이기만** 했으므로 버전은 그대로 둔다
+         * (구버전 저장도 그대로 읽히고, 구버전 앱도 새 저장을 무시된 키만 두고 읽는다).
+         */
         const val VERSION: Int = 1
 
         /** 이 앱이 읽을 수 있는 가장 오래된 저장 포맷 버전 */

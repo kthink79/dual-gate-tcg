@@ -31,17 +31,56 @@ enum class BattleAttackKind(val defaultLabel: String) {
     ENEMY_COUNTER("반격")
 }
 
-/** 전투 배속 — 컷인·이펙트·자동 스텝 시간을 함께 나눈다 */
+/**
+ * 전투 배속 — 컷인·이펙트·자동 스텝 시간을 함께 나눈다.
+ *
+ * 2026-11-29 v0.8.0 — 사용자 요청 「자동전투 '연출 끄기(즉시 결과)' 토글」로
+ * **[INSTANT] (즉시)** 를 추가했다. 즉시 모드는 컷인·타격 연출을 **아예 생략**하고
+ * 스텝만 짧게 돌려 빠른 파밍을 돕는다([showsCutIn] = false).
+ *
+ * 토글 순서는 `1x → 2x → 즉시 → 1x` 로 순환한다([toggled]).
+ */
 enum class BattleSpeed(val multiplier: Float, val label: String) {
     X1(1f, "1x"),
-    X2(2f, "2x");
+    X2(2f, "2x"),
 
-    fun toggled(): BattleSpeed = if (this == X1) X2 else X1
+    /** 연출 생략 — 컷인·피격 이펙트 없이 결과만 빠르게 */
+    INSTANT(8f, "즉시");
+
+    /** 컷인·타격 연출을 재생하는 모드인지 (즉시 모드는 생략) */
+    val showsCutIn: Boolean get() = this != INSTANT
+
+    /** 다음 배속 (1x → 2x → 즉시 → 1x) */
+    fun next(): BattleSpeed = when (this) {
+        X1 -> X2
+        X2 -> INSTANT
+        INSTANT -> X1
+    }
+
+    /** 기존 호출부 호환 — 토글은 3단계 순환이다 */
+    fun toggled(): BattleSpeed = next()
+
+    /** 버튼 라벨 (`⏩ 1x` · `⏩ 2x` · `⚡ 즉시`) */
+    val buttonLabel: String
+        get() = when (this) {
+            X1 -> "⏩ 1x"
+            X2 -> "⏩ 2x"
+            INSTANT -> "⚡ 즉시"
+        }
 
     companion object {
-        /** 저장·복원용 문자열 라벨 해석 (모르는 값은 1x) */
-        fun ofLabel(label: String?): BattleSpeed =
-            entries.firstOrNull { it.label.equals(label?.trim(), ignoreCase = true) } ?: X1
+        /** 즉시 모드 자동 스텝 간격 — 한 번에 여러 턴이 지나가 보이지 않을 만큼 짧게 */
+        const val INSTANT_STEP_MILLIS: Long = 80L
+
+        /** 즉시 모드에서도 남기는 최소 연출 시간 (테스트·표시용) */
+        const val INSTANT_EFFECT_MILLIS: Long = 60L
+
+        /** 저장·복원용 문자열 라벨 해석 (모르는 값은 1x) — `즉시`·`instant` 모두 인정 */
+        fun ofLabel(label: String?): BattleSpeed {
+            val value = label?.trim().orEmpty()
+            if (value.equals("instant", ignoreCase = true)) return INSTANT
+            return entries.firstOrNull { it.label.equals(value, ignoreCase = true) } ?: X1
+        }
     }
 }
 
@@ -106,8 +145,14 @@ object BattleAutoDecor {
     const val SHAKE_MILLIS: Long = 420L
 
     /** 배속을 반영한 시간 — 너무 짧아 보이지 않도록 하한을 둔다 */
-    fun scaledMillis(base: Long, speed: BattleSpeed): Long =
-        (base / speed.multiplier).toLong().coerceAtLeast(100L)
+    fun scaledMillis(base: Long, speed: BattleSpeed): Long = when (speed) {
+        // 즉시 모드는 컷인을 그리지 않으므로 시간도 고정 하한만 남긴다
+        BattleSpeed.INSTANT -> INSTANT_FLOOR_MILLIS
+        else -> (base / speed.multiplier).toLong().coerceAtLeast(100L)
+    }
+
+    /** 즉시 모드의 시간 하한 */
+    private const val INSTANT_FLOOR_MILLIS: Long = 60L
 
     fun cutInMillis(speed: BattleSpeed): Long = scaledMillis(CUT_IN_MILLIS, speed)
 
@@ -115,8 +160,11 @@ object BattleAutoDecor {
 
     fun shakeMillis(speed: BattleSpeed): Long = scaledMillis(SHAKE_MILLIS, speed)
 
-    /** 자동 전투 스텝 간격 — 컷인 연출 시간을 포함한 값 */
-    fun stepIntervalMillis(speed: BattleSpeed): Long = scaledMillis(STEP_MILLIS, speed)
+    /** 자동 전투 스텝 간격 — 즉시 모드는 고정 80ms 로 빠르게 넘긴다 */
+    fun stepIntervalMillis(speed: BattleSpeed): Long = when (speed) {
+        BattleSpeed.INSTANT -> BattleSpeed.INSTANT_STEP_MILLIS
+        else -> scaledMillis(STEP_MILLIS, speed)
+    }
 
     /** 컷인 시작 → 타격까지 (타격 플래시·데미지 숫자는 이 시점에 터진다) */
     fun impactMillis(speed: BattleSpeed): Long =
@@ -134,6 +182,7 @@ object BattleAutoDecor {
     /** 자동 전투 상태 한 줄 (상단 바 힌트) */
     fun autoHint(isAuto: Boolean, speed: BattleSpeed): String = when {
         !isAuto -> "수동 조작 — FIGHT / 턴 진행"
+        speed == BattleSpeed.INSTANT -> "연출 끄기 · ${stepIntervalMillis(speed)}ms 즉시 진행"
         speed == BattleSpeed.X2 -> "2x 자동 진행 · ${stepIntervalMillis(speed)}ms 템포"
         else -> "자동 진행 · ${stepIntervalMillis(speed)}ms 템포"
     }

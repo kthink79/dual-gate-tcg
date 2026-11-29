@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,9 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.game.tcg.persistence.SaveCodec
+import com.game.tcg.persistence.SaveImportPreview
+import com.game.tcg.persistence.SaveTransfer
 
 /**
  * 메인 로비 「📊 정보」 패널 (모달 시트).
@@ -51,9 +57,20 @@ fun LobbyInfoOverlay(
     onReplayIntro: () -> Unit,
     onToggleBgm: () -> Unit,
     onToggleSfx: () -> Unit,
-    onResetGame: () -> Unit
+    onResetGame: () -> Unit,
+    // 2026-11-29 v0.8.0 — 💾 세이브 텍스트 내보내기 / 가져오기
+    onExportSaveText: () -> String = { "" },
+    onInspectSaveText: (String?) -> SaveImportPreview = { SaveTransfer.inspect(it) },
+    onImportSaveText: (String) -> Boolean = { false }
 ) {
     var showResetDialog by remember { mutableStateOf(false) }
+    // 📥 가져오기 대화상자 상태 — 붙여넣은 텍스트와 검사 결과
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+    var importPreview by remember { mutableStateOf<SaveImportPreview?>(null) }
+    // 📤 복사 직후 피드백
+    var exportFeedback by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
 
     Box(
         modifier = Modifier
@@ -203,6 +220,57 @@ fun LobbyInfoOverlay(
                 accent = TcgColors.Violet,
                 onClick = onReplayIntro
             )
+            // ── 💾 세이브 백업 (2026-11-29 v0.8.0) ──
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF100D18))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("💾 세이브 백업", color = TcgColors.Gold, fontSize = TcgType.LABEL.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "보유 ${state.ownedCards.size}명 · 스테이지 ${state.stageCleared.size}/30 · ${state.gold}G 를 텍스트로 복사해 두면, " +
+                        "기기를 바꾸거나 저장이 깨졌을 때 그대로 되살릴 수 있습니다.",
+                    color = TcgColors.Muted,
+                    fontSize = TcgType.LABEL.sp,
+                    lineHeight = 15.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        LobbyToggleChip(
+                            label = "📤 세이브 코드 복사",
+                            active = false,
+                            onClick = {
+                                val text = onExportSaveText()
+                                if (text.isNotBlank()) {
+                                    clipboard.setText(AnnotatedString(text))
+                                    exportFeedback = "복사됨 ✓ (${SaveTransfer.summary(state.toGameSave())})"
+                                } else {
+                                    exportFeedback = "내보낼 진행이 없습니다."
+                                }
+                            }
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        LobbyToggleChip(
+                            label = "📥 세이브 붙여넣기",
+                            active = false,
+                            onClick = {
+                                // 클립보드에 세이브가 있으면 바로 채워 준다(없으면 빈칸에서 붙여넣기)
+                                importText = clipboard.getText()?.text.orEmpty()
+                                importPreview = onInspectSaveText(importText)
+                                exportFeedback = null
+                                showImportDialog = true
+                            }
+                        )
+                    }
+                }
+                exportFeedback?.let { feedback ->
+                    Text(feedback, color = TcgColors.Heal, fontSize = TcgType.LABEL.sp)
+                }
+            }
             ActionTile(
                 label = "🆕 새 게임",
                 hint = "보유 카드 ${state.ownedCards.size}명 · 스테이지 ${state.stageCleared.size}/30 · ${state.gold}G 초기화",
@@ -239,6 +307,71 @@ fun LobbyInfoOverlay(
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
+                    Text("취소", color = TcgColors.Violet)
+                }
+            }
+        )
+    }
+
+    // ── 📥 세이브 가져오기 — 붙여넣은 텍스트 검사 → 확인 → 복원 (2026-11-29 v0.8.0) ──
+    if (showImportDialog) {
+        val preview = importPreview
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = {
+                Text(
+                    preview?.title ?: "세이브 코드 붙여넣기",
+                    color = TcgColors.Text
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = {
+                            importText = it
+                            importPreview = onInspectSaveText(it)
+                        },
+                        label = { Text("세이브 코드 (${SaveCodec.HEADER} …)", fontSize = TcgType.LABEL.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = TcgType.LABEL.sp),
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        preview?.message ?: "클립보드에서 붙여넣기 하거나 코드를 입력하세요.",
+                        color = if (preview?.valid == true) TcgColors.Heal else TcgColors.Muted,
+                        fontSize = TcgType.LABEL.sp,
+                        lineHeight = 15.sp
+                    )
+                    if (preview?.valid == true) {
+                        Text(
+                            "현재 진행(보유 ${state.ownedCards.size}명 · 스테이지 ${state.stageCleared.size}/30 · ${state.gold}G)을 덮어씁니다. " +
+                                "되돌릴 수 없지만, 지금 진행을 먼저 「📤 세이브 코드 복사」로 백업할 수 있습니다.",
+                            color = TcgColors.Danger,
+                            fontSize = TcgType.LABEL.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = preview?.valid == true,
+                    onClick = {
+                        if (onImportSaveText(importText)) {
+                            showImportDialog = false
+                            onClose()
+                        }
+                    }
+                ) {
+                    Text(
+                        "이 세이브로 복원",
+                        color = if (preview?.valid == true) TcgColors.Danger else TcgColors.Muted
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) {
                     Text("취소", color = TcgColors.Violet)
                 }
             }

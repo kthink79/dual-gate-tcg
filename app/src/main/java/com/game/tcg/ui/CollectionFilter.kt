@@ -59,19 +59,59 @@ object CollectionCatalog {
     fun starAt(index: Int): Int? =
         if (index in 1..5) 6 - index else null
 
-    /** 속성·성급·보유 필터를 한 번에 적용한다 */
+    /** 속성·성급·보유·검색·즐겨찾기 필터를 한 번에 적용한다 */
     fun applyFilters(
         profiles: List<CharacterProfile>,
         element: Element? = null,
         star: Int? = null,
         ownedOnly: Boolean = false,
         ownedIds: Set<Int> = emptySet(),
-        starOf: (Int) -> Int = { 1 }
+        starOf: (Int) -> Int = { 1 },
+        // 2026-11-29 v0.8.0 — 이름 검색 · 즐겨찾기 필터
+        query: String = "",
+        favoritesOnly: Boolean = false,
+        favoriteIds: Set<Int> = emptySet()
     ): List<CharacterProfile> = profiles.filter { profile ->
         (element == null || profile.element == element) &&
             (star == null || starOf(profile.cardId) == star) &&
-            (!ownedOnly || profile.cardId in ownedIds)
+            (!ownedOnly || profile.cardId in ownedIds) &&
+            (!favoritesOnly || profile.cardId in favoriteIds) &&
+            matchesQuery(profile, query)
     }
+
+    /**
+     * 이름 검색 — 번호·이름·칭호를 공백 무시하고 부분 일치로 찾는다.
+     * `#37`, `세라`, `대천사` 모두 걸린다(대소문자 구분 없음). 한글은 조합형이라 그대로 비교한다.
+     */
+    fun matchesQuery(profile: CharacterProfile, query: String): Boolean {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) return true
+        val haystack = listOf(
+            profile.cardId.toString(),
+            "#${profile.cardId}",
+            profile.displayName,
+            profile.title
+        ).joinToString(" ").lowercase()
+        return haystack.contains(keyword.lowercase())
+    }
+
+    /** 검색어 되돌림용 — 빈 문자열인지 */
+    fun isEmptyQuery(query: String): Boolean = query.trim().isEmpty()
+
+    /**
+     * ⭐ 즐겨찾기 토글 — 이미 있으면 빼고, 없으면 더한다(번호 오름차순 유지).
+     * 도감 화면과 ViewModel 이 같이 쓰는 순수 함수.
+     */
+    fun toggleFavorite(favoriteIds: Set<Int>, cardId: Int): Set<Int> =
+        if (cardId <= 0) favoriteIds else if (cardId in favoriteIds) favoriteIds - cardId else favoriteIds + cardId
+
+    /** 즐겨찾기 우선 정렬 — 켜 두면 별표 카드가 앞으로 모인다 */
+    fun orderFavoritesFirst(
+        profiles: List<CharacterProfile>,
+        favoriteIds: Set<Int>
+    ): List<CharacterProfile> =
+        if (favoriteIds.isEmpty()) profiles
+        else profiles.sortedWith(compareByDescending<CharacterProfile> { it.cardId in favoriteIds }.thenBy { it.cardId })
 
     /**
      * 보유 우선 정렬 — 보유 카드를 앞에, 그 안에서는 성급 높은 순 → 번호순.

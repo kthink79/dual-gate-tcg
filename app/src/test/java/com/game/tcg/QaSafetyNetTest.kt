@@ -62,13 +62,16 @@ class QaSafetyNetTest {
         }
 
         val state = vm.uiState.value
-        assertEquals("한 장은 상실된다", 1, state.reincarnationPool.size)
-        val lostId = state.reincarnationPool.first().templateId
-
-        assertTrue("보유 목록에서 제거", state.ownedCards.none { it.id == lostId })
-        assertTrue("편성에서도 제거(영구 상실)", state.party.none { it.card.id == lostId })
-        assertTrue("대기열에도 남지 않는다", state.battleReserve.none { it.id == lostId })
-        assertEquals("보유 2장", 2, state.ownedCards.size)
+        // 2026-11-29 v0.8.0 — 시너지 방어 보너스로 반격 피해 곡선이 바뀌어 한 턴에 두 장이 쓰러질 수 있다.
+        // QA 의도(쓰러진 카드는 영구 상실)는 그대로 두고, 상실 **수**를 세어 검증한다.
+        val lostIds = state.reincarnationPool.map { it.templateId }
+        assertTrue("쓰러진 카드는 상실 풀에 등록", lostIds.isNotEmpty())
+        lostIds.forEach { lostId ->
+            assertTrue("보유 목록에서 제거", state.ownedCards.none { it.id == lostId })
+            assertTrue("편성에서도 제거(영구 상실)", state.party.none { it.card.id == lostId })
+            assertTrue("대기열에도 남지 않는다", state.battleReserve.none { it.id == lostId })
+        }
+        assertEquals("보유 = 시작 3장 - 상실", 3 - lostIds.size, state.ownedCards.size)
     }
 
     @Test
@@ -81,14 +84,14 @@ class QaSafetyNetTest {
             vm.nextTurn()
             guard++
         }
-        val lostId = vm.uiState.value.reincarnationPool.first().templateId
+        val lostIds = vm.uiState.value.reincarnationPool.map { it.templateId }
 
         // 새 원정을 시작해도 편성에 남아 있지 않다
         vm.startFieldBattle()
         val party = vm.uiState.value.party
-        assertTrue("상실 카드 미복귀", party.none { it.card.id == lostId })
+        assertTrue("상실 카드 미복귀", party.none { it.card.id in lostIds })
         assertTrue("생존 카드 HP 는 만땅으로 회복", party.all { it.hp == it.maxHp && it.hp > 0 })
-        assertEquals("편성 수 = 보유 수(2장)", 2, party.size)
+        assertEquals("편성 수 = 보유 수", vm.uiState.value.ownedCards.size, party.size)
     }
 
     @Test
@@ -101,16 +104,18 @@ class QaSafetyNetTest {
             vm.nextTurn()
             guard++
         }
-        val lostId = vm.uiState.value.reincarnationPool.first().templateId
+        val lostIds = vm.uiState.value.reincarnationPool.map { it.templateId }
         val goldBefore = vm.uiState.value.gold
 
         val reclaimed = vm.reclaimAllLostCards()
 
-        assertEquals(1, reclaimed)
-        assertTrue("보유 목록 복귀", vm.uiState.value.ownedCards.any { it.id == lostId })
+        assertEquals("잃은 수만큼 되찾는다", lostIds.size, reclaimed)
+        lostIds.forEach { lostId ->
+            assertTrue("보유 목록 복귀", vm.uiState.value.ownedCards.any { it.id == lostId })
+            assertTrue("편성에도 복귀", vm.uiState.value.party.any { it.card.id == lostId })
+        }
         assertTrue("환생 풀 비었음", vm.uiState.value.reincarnationPool.isEmpty())
         assertEquals("재계약은 무료", goldBefore, vm.uiState.value.gold)
-        assertTrue("편성에도 복귀", vm.uiState.value.party.any { it.card.id == lostId })
     }
 
     // ======================================================================
@@ -186,7 +191,8 @@ class QaSafetyNetTest {
         assertTrue(state.supplyOffer.reason.contains("재계약"))
         // 실제로 지급 요청을 해도 아무 일도 일어나지 않는다
         vm.claimEmergencySupply()
-        assertEquals("카드는 늘지 않는다", 2, vm.uiState.value.ownedCards.size)
+        val lostCount = state.reincarnationPool.size
+        assertEquals("카드는 늘지 않는다", 3 - lostCount, vm.uiState.value.ownedCards.size)
     }
 
     @Test

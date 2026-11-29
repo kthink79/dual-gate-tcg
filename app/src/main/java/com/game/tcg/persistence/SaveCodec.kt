@@ -140,6 +140,12 @@ object SaveCodec {
 
         appendLine("introSeen=${flag(save.introSeen)}")
         appendLine("introReplay=${save.introReplayCount}")
+        // 2026-11-29 v0.8.0 — ⭐ 즐겨찾기 · 주간 레이드 · 전투 배속(덧붙인 키 — 구버전 저장과 호환)
+        appendLine("fav=${save.favorites.filter { it > 0 }.distinct().sorted().joinToString(LIST)}")
+        appendLine("raidWeeks=${save.raidClearedWeeks.filter { it > 0 }.distinct().sorted().joinToString(LIST)}")
+        appendLine("raidTry=${save.raidAttempts}")
+        appendLine("raidWin=${save.raidWins}")
+        appendLine("speed=${save.battleSpeedLabel}")
 
         appendLine("bgmOn=${flag(save.bgmEnabled)}")
         appendLine("sfxOn=${flag(save.sfxEnabled)}")
@@ -353,6 +359,11 @@ object SaveCodec {
             selectedVisual = raw("selVisual") ?: defaults.selectedVisual,
             introSeen = bool("introSeen", defaults.introSeen),
             introReplayCount = int("introReplay", defaults.introReplayCount, 0),
+            favorites = intList("fav").filter { it > 0 }.distinct().sorted(),
+            raidClearedWeeks = intList("raidWeeks").filter { it > 0 }.distinct().sorted(),
+            raidAttempts = int("raidTry", defaults.raidAttempts, 0),
+            raidWins = int("raidWin", defaults.raidWins, 0),
+            battleSpeedLabel = raw("speed")?.trim()?.takeIf { it.isNotEmpty() } ?: defaults.battleSpeedLabel,
             bgmEnabled = bool("bgmOn", defaults.bgmEnabled),
             sfxEnabled = bool("sfxOn", defaults.sfxEnabled),
             bgmVolume = raw("bgmVol")?.toFloatOrNull() ?: defaults.bgmVolume,

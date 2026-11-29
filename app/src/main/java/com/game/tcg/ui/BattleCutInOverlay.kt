@@ -102,7 +102,7 @@ fun AutoBattleBar(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(
-                    if (speed == BattleSpeed.X2) {
+                    if (speed != BattleSpeed.X1) {
                         Brush.horizontalGradient(listOf(Color(0xFFFF8A3D), Color(0xFFFFD54F)))
                     } else {
                         Brush.horizontalGradient(listOf(Color(0x66120E1E), Color(0x88120E1E)))
@@ -110,15 +110,16 @@ fun AutoBattleBar(
                 )
                 .border(
                     width = 1.dp,
-                    color = if (speed == BattleSpeed.X2) Color(0xFFFFF59D) else Color(0x66FFFFFF),
+                    color = if (speed != BattleSpeed.X1) Color(0xFFFFF59D) else Color(0x66FFFFFF),
                     shape = RoundedCornerShape(50)
                 )
                 .clickable { onToggleSpeed() }
                 .padding(horizontal = 9.dp, vertical = 4.dp)
         ) {
             Text(
-                "⏩ ${speed.label}",
-                color = if (speed == BattleSpeed.X2) Color(0xFF2B1600) else Color(0xFFEDE7F6),
+                // 2026-11-29 v0.8.0 — 1x → 2x → ⚡즉시(연출 끄기) 3단계
+                speed.buttonLabel,
+                color = if (speed != BattleSpeed.X1) Color(0xFF2B1600) else Color(0xFFEDE7F6),
                 fontSize = TcgType.LABEL.sp,
                 fontWeight = FontWeight.Black,
                 maxLines = 1

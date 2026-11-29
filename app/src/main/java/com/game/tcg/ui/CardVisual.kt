@@ -62,6 +62,8 @@ fun DuelCardTile(
     equipped: Boolean = false,
     statusBadge: String? = null,
     statusBadgeColor: Color = TcgColors.Danger,
+    /** 2026-11-29 v0.8.0 — ⭐ 즐겨찾기한 카드에 별표를 붙인다(도감) */
+    favorite: Boolean = false,
     artAlignment: Alignment = Alignment.Center,
     cornerRadius: Dp = 12.dp,
     targetWidthPx: Int = 380,
@@ -131,6 +133,20 @@ fun DuelCardTile(
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1
             )
+        }
+
+        // 좌상단 아래 — ⭐ 즐겨찾기 표식 (2026-11-29 v0.8.0)
+        if (favorite) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 4.dp, top = 30.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xD9FFB300))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
+                Text("⭐", fontSize = TcgType.TILE_MARK.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
 
         // 우상단 등급 배지
@@ -354,6 +370,7 @@ fun DuelCardTileFor(
     hpText: String? = null,
     statusBadge: String? = null,
     statusBadgeColor: Color = TcgColors.Danger,
+    favorite: Boolean = false,
     targetWidthPx: Int = 380,
     onClick: (() -> Unit)? = null
 ) {
@@ -371,6 +388,7 @@ fun DuelCardTileFor(
         equipped = equipped,
         statusBadge = statusBadge,
         statusBadgeColor = statusBadgeColor,
+        favorite = favorite,
         targetWidthPx = targetWidthPx,
         onClick = onClick
     )

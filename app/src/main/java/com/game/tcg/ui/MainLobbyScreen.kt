@@ -73,7 +73,17 @@ fun MainLobbyScreen(
     onCloseInfo: () -> Unit = {},
     /** 상단 음소거 아이콘 — BGM·SFX 를 함께 끄고 켠다 */
     onToggleBgm: () -> Unit = {},
-    onToggleSfx: () -> Unit = {}
+    onToggleSfx: () -> Unit = {},
+    // 2026-11-29 v0.8.0 — 저장 복구 배너 · 세이브 텍스트 내보내기/가져오기
+    /** 저장 파일을 읽지 못했을 때 뜨는 배너의 「확인」 */
+    onDismissSaveNotice: () -> Unit = {},
+    /** 📤 현재 진행을 텍스트로 (클립보드 복사용) */
+    onExportSaveText: () -> String = { "" },
+    /** 📥 붙여넣은 텍스트 검사 */
+    onInspectSaveText: (String?) -> com.game.tcg.persistence.SaveImportPreview =
+        { com.game.tcg.persistence.SaveTransfer.inspect(it) },
+    /** 📥 검사된 텍스트로 복원 (성공하면 true) */
+    onImportSaveText: (String) -> Boolean = { false }
 ) {
     val hero = state.lobbyHero
     val profile = state.lobbyHeroProfile
@@ -189,11 +199,13 @@ fun MainLobbyScreen(
         }
 
         // ── 좌측 레일 · 이세계 모험 ──
-        // 높이가 낮은 가로 모드에서는 가운데 정렬하면 하단 캐릭터 패널과 겹친다 — 상단에 붙인다
+        // 높이가 낮은 가로 모드에서는 가운데 정렬하면 하단 캐릭터 패널과 겹친다 — 상단에 붙인다.
+        // 저장 복구 배너가 떠 있으면 그만큼 더 내려 배너와 겹치지 않게 한다(2026-11-29 v0.8.0).
+        val railTop = if (short) (if (state.saveRecoveryNotice != null) 96.dp else 34.dp) else 0.dp
         Column(
             modifier = Modifier
                 .align(if (short) Alignment.TopStart else Alignment.CenterStart)
-                .padding(start = 6.dp, top = if (short) 34.dp else 0.dp),
+                .padding(start = 6.dp, top = railTop),
             verticalArrangement = Arrangement.spacedBy(if (short) 6.dp else 8.dp)
         ) {
             Text(
@@ -213,7 +225,7 @@ fun MainLobbyScreen(
         Column(
             modifier = Modifier
                 .align(if (short) Alignment.TopEnd else Alignment.CenterEnd)
-                .padding(end = 6.dp, top = if (short) 34.dp else 0.dp),
+                .padding(end = 6.dp, top = railTop),
             verticalArrangement = Arrangement.spacedBy(if (short) 6.dp else 8.dp)
         ) {
             Text(
@@ -343,6 +355,43 @@ fun MainLobbyScreen(
 
         }
 
+        // ── 🗂 저장 복구 안내 배너 (2026-11-29 v0.8.0) ──
+        //    저장 파일을 읽을 수 없어 새 게임으로 시작한 경우, 원본은 .bak 으로 보관됨을 알리고
+        //    사용자가 확인해야 새 진행이 파일로 저장된다.
+        state.saveRecoveryNotice?.let { notice ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(start = 8.dp, end = 8.dp, top = if (short) 32.dp else 38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xF23E1A00))
+                    .border(1.5.dp, TcgColors.Danger.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("⚠", color = TcgColors.Danger, fontSize = TcgType.SECTION.sp)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    notice,
+                    color = TcgColors.Text,
+                    fontSize = TcgType.LABEL.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(TcgColors.Danger.copy(alpha = 0.9f))
+                        .clickable { onDismissSaveNotice() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text("확인", color = Color.White, fontSize = TcgType.LABEL.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         // ── 📊 정보 패널 (모달 시트) ──
         if (state.isInfoPanelOpen) {
             LobbyInfoOverlay(
@@ -352,7 +401,10 @@ fun MainLobbyScreen(
                 onReplayIntro = onReplayIntro,
                 onToggleBgm = onToggleBgm,
                 onToggleSfx = onToggleSfx,
-                onResetGame = onResetGame
+                onResetGame = onResetGame,
+                onExportSaveText = onExportSaveText,
+                onInspectSaveText = onInspectSaveText,
+                onImportSaveText = onImportSaveText
             )
         }
     }

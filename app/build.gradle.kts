@@ -12,11 +12,11 @@ android {
         applicationId = "com.game.tcg"
         minSdk = 26
         targetSdk = 35
-        // 2026-11-28 v0.6.1: 태블릿 등장 영상 TextureView 비율 버그 수정 + 가로 모드 레이아웃 전수 보완
-        //                  (등장 영상 무대 실제 비율·2단 배치, 팩 개봉 카드 크기·결과 스크롤,
-        //                   도감 상세 모달 원화 높이 제한, 로비 좁은 화면 대응)
-        versionCode = 8
-        versionName = "0.7.0"
+        // 2026-11-29 v0.8.0: 백그라운드 디바운스 저장(350ms·IO) + onStop 즉시 저장, 손상 세이브 .bak 보존·
+        //                    복구 배너, 세이브 텍스트 내보내기/가져오기, 자동전투 「연출 끄기(즉시)」,
+        //                    도감 검색·필터·즐겨찾기, 주간 속성 보스 레이드, 조합 시너지 버프
+        versionCode = 9
+        versionName = "0.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
