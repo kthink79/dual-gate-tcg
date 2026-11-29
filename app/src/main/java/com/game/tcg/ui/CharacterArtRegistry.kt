@@ -6,7 +6,7 @@ import com.game.tcg.core.model.VisualState
 /**
  * 카드 번호 + 4종 비주얼 상태 → 드로어블 리소스 매핑 테이블.
  *
- * 2026-11-26 기준 **199명 × 4비주얼 = JPG 796장**
+ * 2026-11-29 기준 **220명 × 4비주얼 = JPG 880장**
  * (`res/drawable-nodpi/char_{번호}_{battle|casual|date|miniature}.jpg`)을 정식 등록했다.
  * 도감·로비·전투·현실 교감·의상 선택의 모든 이미지는 이 표를 통해서만 해석된다.
  * (표에 없는 번호는 null → 호출부가 플레이스홀더로 대체한다.)
@@ -1214,6 +1214,134 @@ object CharacterArtRegistry {
             R.drawable.char_175_casual,
             R.drawable.char_175_date,
             R.drawable.char_175_miniature
+        ),
+
+        // 2026-11-28~29 신규 21인 (No.201~221)
+        201 to intArrayOf(
+            R.drawable.char_201_battle,
+            R.drawable.char_201_casual,
+            R.drawable.char_201_date,
+            R.drawable.char_201_miniature
+        ),
+        202 to intArrayOf(
+            R.drawable.char_202_battle,
+            R.drawable.char_202_casual,
+            R.drawable.char_202_date,
+            R.drawable.char_202_miniature
+        ),
+        203 to intArrayOf(
+            R.drawable.char_203_battle,
+            R.drawable.char_203_casual,
+            R.drawable.char_203_date,
+            R.drawable.char_203_miniature
+        ),
+        204 to intArrayOf(
+            R.drawable.char_204_battle,
+            R.drawable.char_204_casual,
+            R.drawable.char_204_date,
+            R.drawable.char_204_miniature
+        ),
+        205 to intArrayOf(
+            R.drawable.char_205_battle,
+            R.drawable.char_205_casual,
+            R.drawable.char_205_date,
+            R.drawable.char_205_miniature
+        ),
+        206 to intArrayOf(
+            R.drawable.char_206_battle,
+            R.drawable.char_206_casual,
+            R.drawable.char_206_date,
+            R.drawable.char_206_miniature
+        ),
+        207 to intArrayOf(
+            R.drawable.char_207_battle,
+            R.drawable.char_207_casual,
+            R.drawable.char_207_date,
+            R.drawable.char_207_miniature
+        ),
+        208 to intArrayOf(
+            R.drawable.char_208_battle,
+            R.drawable.char_208_casual,
+            R.drawable.char_208_date,
+            R.drawable.char_208_miniature
+        ),
+        209 to intArrayOf(
+            R.drawable.char_209_battle,
+            R.drawable.char_209_casual,
+            R.drawable.char_209_date,
+            R.drawable.char_209_miniature
+        ),
+        210 to intArrayOf(
+            R.drawable.char_210_battle,
+            R.drawable.char_210_casual,
+            R.drawable.char_210_date,
+            R.drawable.char_210_miniature
+        ),
+        211 to intArrayOf(
+            R.drawable.char_211_battle,
+            R.drawable.char_211_casual,
+            R.drawable.char_211_date,
+            R.drawable.char_211_miniature
+        ),
+        212 to intArrayOf(
+            R.drawable.char_212_battle,
+            R.drawable.char_212_casual,
+            R.drawable.char_212_date,
+            R.drawable.char_212_miniature
+        ),
+        213 to intArrayOf(
+            R.drawable.char_213_battle,
+            R.drawable.char_213_casual,
+            R.drawable.char_213_date,
+            R.drawable.char_213_miniature
+        ),
+        214 to intArrayOf(
+            R.drawable.char_214_battle,
+            R.drawable.char_214_casual,
+            R.drawable.char_214_date,
+            R.drawable.char_214_miniature
+        ),
+        215 to intArrayOf(
+            R.drawable.char_215_battle,
+            R.drawable.char_215_casual,
+            R.drawable.char_215_date,
+            R.drawable.char_215_miniature
+        ),
+        216 to intArrayOf(
+            R.drawable.char_216_battle,
+            R.drawable.char_216_casual,
+            R.drawable.char_216_date,
+            R.drawable.char_216_miniature
+        ),
+        217 to intArrayOf(
+            R.drawable.char_217_battle,
+            R.drawable.char_217_casual,
+            R.drawable.char_217_date,
+            R.drawable.char_217_miniature
+        ),
+        218 to intArrayOf(
+            R.drawable.char_218_battle,
+            R.drawable.char_218_casual,
+            R.drawable.char_218_date,
+            R.drawable.char_218_miniature
+        ),
+        219 to intArrayOf(
+            R.drawable.char_219_battle,
+            R.drawable.char_219_casual,
+            R.drawable.char_219_date,
+            R.drawable.char_219_miniature
+        ),
+        220 to intArrayOf(
+            R.drawable.char_220_battle,
+            R.drawable.char_220_casual,
+            R.drawable.char_220_date,
+            R.drawable.char_220_miniature
+        ),
+        221 to intArrayOf(
+            R.drawable.char_221_battle,
+            R.drawable.char_221_casual,
+            R.drawable.char_221_date,
+            R.drawable.char_221_miniature
         ),
 
     )

@@ -43,7 +43,9 @@ class PackShopEngine : IPackShopEngine {
         random: Random
     ): PackOpenResult {
         val pool = poolFor(pack)
-        val owned = ownedCardIds.toSet()
+        // 한 번의 개봉 안에서 같은 카드가 두 번 나오면 두 번째는 '중복(조각)'으로 처리한다.
+        // (그래야 신규 목록과 실제 보유 증가분이 어긋나지 않는다 — 2026-11-29 로스터 214명 확장으로 드러남)
+        val owned = ownedCardIds.toMutableSet()
         val draws = mutableListOf<PackDraw>()
 
         for (index in 0 until pack.cardCount) {
@@ -56,7 +58,7 @@ class PackShopEngine : IPackShopEngine {
             } else {
                 pickWeighted(pool, random, pack)
             }
-            draws += toDraw(picked, owned)
+            draws += toDraw(picked, owned).also { if (it.isNew) owned += it.cardId }
         }
 
         val newIds = draws.filter { it.isNew }.map { it.cardId }

@@ -15,8 +15,8 @@ android {
         // 2026-11-28 v0.6.1: 태블릿 등장 영상 TextureView 비율 버그 수정 + 가로 모드 레이아웃 전수 보완
         //                  (등장 영상 무대 실제 비율·2단 배치, 팩 개봉 카드 크기·결과 스크롤,
         //                   도감 상세 모달 원화 높이 제한, 로비 좁은 화면 대응)
-        versionCode = 7
-        versionName = "0.6.1"
+        versionCode = 8
+        versionName = "0.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

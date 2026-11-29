@@ -17,16 +17,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 199명 카드 자산 검증 — 플레이 가능 193명 + 중간 보스 6명(No.170~175).
+ * 220명 카드 자산 검증 — 플레이 가능 214명 + 중간 보스 6명(No.170~175).
  *
- * - 도감 카탈로그 193명 데이터(이름·칭호·ATK·DEF·속성·코스트·스킬) 완비
+ * - 도감 카탈로그 214명 데이터(이름·칭호·ATK·DEF·속성·코스트·스킬) 완비
  *   (2026-11-19: No.176 하린 · 177 시온 · 185~189 신규 5인 / 2026-11-20: 178 메이린 · 179 린 /
  *    2026-11-21: 180 카일라 / 2026-11-22: 181 미라 · 182 키라나 /
  *    2026-11-24: 190 월향 · 191 청아 · 192 카구라 · 193 오렐리아 · 194 이졸데 · 195 로잘린 ·
  *    196 아리아 · 197 엘리시아 · 198 위에친 · 199 하나 /
- *    2026-11-26: 200 셀레스티아(200번째 기념) 합류)
+ *    2026-11-26: 200 셀레스티아(200번째 기념) /
+ *    2026-11-29: 201 벨라트릭스 ~ 221 카르멘 신규 21인 합류)
  * - 중간 보스 6명(170~175) 기록·아트(3페어 18장) 등록
- * - 4종 비주얼 리소스 매핑 누락 0건 (199 × 4 = 796장)
+ * - 4종 비주얼 리소스 매핑 누락 0건 (220 × 4 = 880장)
  * - 전체 로스터를 지정한 상태에서 로비 순환 · 도감 필터 · 서약 덱 · 전투 편성 · 탐색 조우
  *
  * (게임 시작은 2026-11-16 사용자 확정으로 **저코스트 3장**만 보유한다 —
@@ -44,20 +45,20 @@ class FullRoster170Test {
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `카탈로그는 1번부터 169번 그리고 신규 23인과 184번까지 정확히 193명이다`() {
+    fun `카탈로그는 1번부터 169번 그리고 신규 44인과 184번까지 정확히 214명이다`() {
         val expected = (1..169).toList() +
             listOf(176, 177, 178, 179, 180, 181, 182, 184, 185, 186, 187, 188, 189) +
-            (190..200).toList()
+            (190..221).toList()
 
-        assertEquals(193, CardCatalog.ALL.size)
+        assertEquals(214, CardCatalog.ALL.size)
         assertEquals(expected, CardCatalog.ALL.map { it.id })
-        assertEquals(193, CardCatalog.ROSTER_SIZE)
+        assertEquals(214, CardCatalog.ROSTER_SIZE)
         assertEquals("플레이 가능 로스터에 중간 보스는 없다", 0,
             CardCatalog.ALL.count { it.isMidBoss })
     }
 
     @Test
-    fun `193명 전원이 이름 칭호 스탯 속성 스킬을 갖추고 전체 이름이 겹치지 않는다`() {
+    fun `214명 전원이 이름 칭호 스탯 속성 스킬을 갖추고 전체 이름이 겹치지 않는다`() {
         val all = CardCatalog.ALL
 
         all.forEach { record ->
@@ -72,8 +73,8 @@ class FullRoster170Test {
         }
 
         assertEquals(
-            "카드에 표시되는 '칭호 + 이름'은 193명 모두 달라야 구분된다",
-            193,
+            "카드에 표시되는 '칭호 + 이름'은 214명 모두 달라야 구분된다",
+            214,
             all.map { it.fullName }.toSet().size
         )
         assertEquals(
@@ -82,22 +83,22 @@ class FullRoster170Test {
             all.map { it.element }.toSet()
         )
         assertEquals(
-            "플레이 가능 193명은 친밀도 0에서 합류한다 (2026-11-16 개편 — 전투 출전으로 30/70/100 해금)",
+            "플레이 가능 214명은 친밀도 0에서 합류한다 (2026-11-16 개편 — 전투 출전으로 30/70/100 해금)",
             0,
             all.map { it.bondSeed }.toSet().single()
         )
     }
 
     @Test
-    fun `신규 배치는 155~169 와 신규 23인이고 기존 155인과 합쳐 193명이다`() {
+    fun `신규 배치는 155~169 와 신규 44인이고 기존 155인과 합쳐 214명이다`() {
         assertEquals(listOf(155, 169), listOf(CardCatalog.NEW_WAVE_RANGE.first, CardCatalog.NEW_WAVE_RANGE.last))
-        // 155~169(15) + 176·177·185~189(7) + 178·179(2) + 180(1) + 181·182(2) + 190~199(10) + 200(1) = 38
-        assertEquals(38, CardCatalog.NEW_WAVE_IDS.size)
+        // 155~169(15) + 176·177·185~189(7) + 178·179(2) + 180(1) + 181·182(2) + 190~200(11) + 201~221(21) = 59
+        assertEquals(59, CardCatalog.NEW_WAVE_IDS.size)
         assertEquals(155, CardCatalog.LEGACY_IDS.size)
-        assertEquals(193, CardCatalog.NEW_WAVE_IDS.size + CardCatalog.LEGACY_IDS.size)
+        assertEquals(214, CardCatalog.NEW_WAVE_IDS.size + CardCatalog.LEGACY_IDS.size)
         assertEquals(155, CardCatalog.newWave().first().id)
         assertEquals(
-            listOf(176, 177, 178, 179, 180, 181, 182, 185, 186, 187, 188, 189) + (190..200).toList(),
+            listOf(176, 177, 178, 179, 180, 181, 182, 185, 186, 187, 188, 189) + (190..221).toList(),
             CardCatalog.NEW_WAVE_IDS.filter { it !in 155..169 }
         )
 
@@ -125,7 +126,28 @@ class FullRoster170Test {
             197 to ("엘리시아" to "달빛 유혹"),
             198 to ("위에친" to "밤꽃의 여인"),
             199 to ("하나" to "벚꽃의 검성"),
-            200 to ("셀레스티아" to "황혼의 별빛 여제")
+            200 to ("셀레스티아" to "황혼의 별빛 여제"),
+            201 to ("벨라트릭스" to "심연의 홍월 여제"),
+            202 to ("베아트리체" to "진홍의 뱀파이어 백작부인"),
+            203 to ("니크타" to "몽환의 밤의 마녀"),
+            204 to ("채린" to "홍등가의 구미호 여주인"),
+            205 to ("야요이" to "벚꽃 밤의 오니 공주"),
+            206 to ("백란" to "흑옥의 무림 마교주"),
+            207 to ("현주" to "심야의 저승 사자"),
+            208 to ("루리" to "유리 용궁의 인어 여제"),
+            209 to ("아린" to "네온 야시장의 사이버 퇴마사"),
+            210 to ("유화" to "백야의 설산 검희"),
+            211 to ("아야메" to "자줏빛 독나비 암살자"),
+            212 to ("주연" to "황금 다실의 재벌 상속녀"),
+            213 to ("린화" to "붉은 달의 비파 악사"),
+            214 to ("미나" to "벚꽃 온천의 여우 무녀"),
+            215 to ("유즈" to "별빛 파티시에 마법사"),
+            216 to ("다솜" to "남국의 진주 무희"),
+            217 to ("화연" to "진홍빛 매화의 검무희"),
+            218 to ("셀리나" to "황혼 오페라의 프리마돈나"),
+            219 to ("단비" to "야간 서핑의 구릿빛 여신"),
+            220 to ("비올라" to "심연의 첼로리스트"),
+            221 to ("카르멘" to "태양의 불꽃 집시 여왕")
         )
         fresh.forEach { (id, expected) ->
             val record = CardCatalog.require(id)
@@ -200,6 +222,32 @@ class FullRoster170Test {
         assertEquals(Element.LIGHT, CardCatalog.require(200).element)
         assertEquals(8, CardCatalog.require(200).baseCost)
         assertTrue(CardCatalog.isNewWave(200))
+        // 2026-11-29 신규 21인 — 이름·칭호 확인 + 속성
+        assertEquals(Element.DARK, CardCatalog.require(201).element)
+        assertEquals(Element.FIRE, CardCatalog.require(202).element)
+        assertEquals(Element.DARK, CardCatalog.require(203).element)
+        assertEquals(Element.FIRE, CardCatalog.require(204).element)
+        assertEquals(Element.DARK, CardCatalog.require(205).element)
+        assertEquals(Element.WIND, CardCatalog.require(206).element)
+        assertEquals(Element.DARK, CardCatalog.require(207).element)
+        assertEquals(Element.ICE, CardCatalog.require(208).element)
+        assertEquals(Element.FIRE, CardCatalog.require(209).element)
+        assertEquals(Element.ICE, CardCatalog.require(210).element)
+        assertEquals(Element.DARK, CardCatalog.require(211).element)
+        assertEquals(Element.LIGHT, CardCatalog.require(212).element)
+        assertEquals(Element.FIRE, CardCatalog.require(213).element)
+        assertEquals(Element.FIRE, CardCatalog.require(214).element)
+        assertEquals(Element.WIND, CardCatalog.require(215).element)
+        assertEquals(Element.ICE, CardCatalog.require(216).element)
+        assertEquals(Element.FIRE, CardCatalog.require(217).element)
+        assertEquals(Element.DARK, CardCatalog.require(218).element)
+        assertEquals(Element.ICE, CardCatalog.require(219).element)
+        assertEquals(Element.DARK, CardCatalog.require(220).element)
+        assertEquals(Element.FIRE, CardCatalog.require(221).element)
+        assertEquals(7000, CardCatalog.require(221).atk)
+        assertEquals(5400, CardCatalog.require(221).def)
+        assertEquals(8, CardCatalog.require(221).baseCost)
+        assertTrue(CardCatalog.isNewWave(221))
         assertEquals(CharacterArtRegistry.visualCount, CharacterArtRegistry.visualCount)
     }
 
@@ -266,12 +314,12 @@ class FullRoster170Test {
     }
 
     // ──────────────────────────────────────────────────────────────
-    // 2. 4종 비주얼 리소스 매핑 누락 0건 (199명 × 4 = 796장)
+    // 2. 4종 비주얼 리소스 매핑 누락 0건 (220명 × 4 = 880장)
     //    (2026-11-17: 4번째 페어 '미니어처(SD)' 탑재)
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `199명의 4종 비주얼 796장이 모두 리소스로 연결되어 있다`() {
+    fun `220명의 4종 비주얼 880장이 모두 리소스로 연결되어 있다`() {
         val allIds = CardCatalog.ALL.map { it.id } + MidBossCatalog.ALL.map { it.id }
         var mapped = 0
         allIds.forEach { id ->
@@ -283,8 +331,8 @@ class FullRoster170Test {
                 mapped++
             }
         }
-        assertEquals("199명 × 4비주얼 = 796장", 796, mapped)
-        assertEquals(199, CharacterArtRegistry.registeredCardCount)
+        assertEquals("220명 × 4비주얼 = 880장", 880, mapped)
+        assertEquals(220, CharacterArtRegistry.registeredCardCount)
         assertEquals(allIds.toSet(), CharacterArtRegistry.registeredCardIds)
         assertNull("등록되지 않은 번호는 null", CharacterArtRegistry.resId(999, VisualState.BATTLE))
     }
@@ -303,20 +351,20 @@ class FullRoster170Test {
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `전체 로스터를 지정하면 199명이 보유 목록에 오른다`() {
+    fun `전체 로스터를 지정하면 220명이 보유 목록에 오른다`() {
         val state = fullRosterViewModel().uiState.value
 
-        assertEquals(199, state.ownedCards.size)
-        assertEquals(199, state.lobbyRoster.size)
+        assertEquals(220, state.ownedCards.size)
+        assertEquals(220, state.lobbyRoster.size)
         assertEquals(state.ownedCards.map { it.id }.toSet(), state.lobbyRoster.toSet())
-        assertEquals(193, TcgGameViewModel.profiles().size)
+        assertEquals(214, TcgGameViewModel.profiles().size)
     }
 
     @Test
     fun `로비 좌우 전환은 보유 캐릭터를 한 바퀴 순환한다`() {
         val vm = fullRosterViewModel()
         val roster = vm.uiState.value.lobbyRoster
-        assertEquals(199, roster.size)
+        assertEquals(220, roster.size)
 
         val startIndex = roster.indexOf(vm.uiState.value.lobbyHeroId)
         roster.drop(startIndex + 1).forEach { expected ->
@@ -343,11 +391,11 @@ class FullRoster170Test {
     }
 
     @Test
-    fun `도감 프로필은 전체 193명이고 신규 38인 기존 155인으로 나뉜다`() {
+    fun `도감 프로필은 전체 214명이고 신규 59인 기존 155인으로 나뉜다`() {
         val profiles = TcgGameViewModel.profiles()
 
-        assertEquals(193, profiles.size)
-        assertEquals(38, profiles.count { CardCatalog.isNewWave(it.cardId) })
+        assertEquals(214, profiles.size)
+        assertEquals(59, profiles.count { CardCatalog.isNewWave(it.cardId) })
         assertEquals(155, profiles.count { !CardCatalog.isNewWave(it.cardId) })
         assertEquals(155, CardCatalog.legacy().size)
         assertTrue(CardCatalog.legacy().all { !CardCatalog.isNewWave(it.id) })
@@ -376,12 +424,12 @@ class FullRoster170Test {
     }
 
     @Test
-    fun `서약 덱은 보유한 199명을 카드로 편성 목록에 올린다`() {
+    fun `서약 덱은 보유한 220명을 카드로 편성 목록에 올린다`() {
         val state = fullRosterViewModel().uiState.value
         val characters = state.ownedCards.filter { it.category.isCharacter }
 
-        assertEquals(199, characters.size)
-        assertEquals("1캐릭터 1장 유일 원칙", 199, characters.map { it.id }.toSet().size)
+        assertEquals(220, characters.size)
+        assertEquals("1캐릭터 1장 유일 원칙", 220, characters.map { it.id }.toSet().size)
     }
 
     // ──────────────────────────────────────────────────────────────
@@ -446,8 +494,8 @@ class FullRoster170Test {
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `탐색 랜덤 조우는 보유 로스터 193명을 대상으로 한다`() {
-        // 판정 64 → r<70 조우 분기, index = (탐색 횟수 0 + 64) % 193 = 64 → 카탈로그 65번
+    fun `탐색 랜덤 조우는 보유 로스터 214명을 대상으로 한다`() {
+        // 판정 64 → r<70 조우 분기, index = (탐색 횟수 0 + 64) % 214 = 64 → 카탈로그 65번
         val vm = TcgGameViewModel(
             explorationEngine = ExplorationEngine { 64 },
             initialOwnedCardIds = CardCatalog.ALL.map { it.id }
@@ -466,15 +514,15 @@ class FullRoster170Test {
     }
 
     @Test
-    fun `조우 연출은 193명 각각 다른 인연을 걸 수 있다`() {
-        val encountered = (0..192).map { count ->
+    fun `조우 연출은 214명 각각 다른 인연을 걸 수 있다`() {
+        val encountered = (0..213).map { count ->
             ExplorationEngine { 64 }.explore(
                 ExplorationMode.ENCOUNTER,
                 com.game.tcg.core.engine.ExplorationContext(explorationCount = count)
             )
         }
 
-        assertEquals(193, encountered.map { it.companionCardId }.toSet().size)
+        assertEquals(214, encountered.map { it.companionCardId }.toSet().size)
         assertEquals(CardCatalog.ALL.map { it.id }.toSet(), encountered.map { it.companionCardId }.toSet())
         assertTrue(encountered.all { it.title.startsWith("인연 조우 · ") })
     }
