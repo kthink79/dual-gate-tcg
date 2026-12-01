@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,6 +100,11 @@ fun BattleScreen(
     onResultGrowth: () -> Unit = {},
     onResultDeck: () -> Unit = {},
     onResultLobby: () -> Unit = {},
+    // ── 🛰 출전 전 정찰 · 🩸 빈사 구조 (2026-12-02 v0.9.0) ──
+    onConfirmScout: () -> Unit = {},
+    onCancelScout: () -> Unit = {},
+    onNearDeathRetreat: () -> Unit = {},
+    onNearDeathContinue: () -> Unit = {},
     audioManager: com.game.tcg.audio.AudioManager? = null
 ) {
     val deckSize = state.unlockedDeckSize
@@ -187,9 +193,18 @@ fun BattleScreen(
     }
 
     // ── 🤖 자동 전투 루프 ──
+    // 2026-12-02 v0.9.0 — 정찰(출전 확인) 패널·빈사 선택지가 떠 있으면 자동 전투도 멈춘다
     val latestState by rememberUpdatedState(state)
-    LaunchedEffect(state.isAutoBattle, inForeground, showTactics, showLog) {
+    LaunchedEffect(
+        state.isAutoBattle,
+        inForeground,
+        showTactics,
+        showLog,
+        state.battleScoutOpen,
+        state.isNearDeathPromptOpen
+    ) {
         if (!state.isAutoBattle || !inForeground || showTactics || showLog) return@LaunchedEffect
+        if (state.battleScoutOpen || state.isNearDeathPromptOpen) return@LaunchedEffect
         while (isActive) {
             val s = latestState
             if (!s.isAutoBattle) break
@@ -540,6 +555,24 @@ fun BattleScreen(
                 onGrowth = onResultGrowth,
                 onDeck = onResultDeck,
                 onLobby = onResultLobby
+            )
+        }
+
+        // ── 🛰 출전 전 정찰 패널 (2026-12-02 v0.9.0) ──
+        if (state.battleScoutOpen) {
+            BattleScoutOverlay(
+                state = state,
+                onConfirm = onConfirmScout,
+                onCancel = onCancelScout
+            )
+        }
+
+        // ── 🩸 빈사 구조 선택지 (2026-12-02 v0.9.0) ──
+        if (state.isNearDeathPromptOpen) {
+            NearDeathPromptOverlay(
+                state = state,
+                onRetreat = onNearDeathRetreat,
+                onContinue = onNearDeathContinue
             )
         }
     }
@@ -1157,4 +1190,345 @@ fun enemyElementColor(element: Element): Color = elementColor(element)
 fun cardPowerLabel(cardId: Int): String {
     val card = TcgGameViewModel.characterCard(cardId)
     return "${DeckAutoBuilder.displayPower(card)}"
+}
+
+/* ──────────────── 🛰 출전 전 정찰 패널 (2026-12-02 v0.9.0) ──────────────── */
+
+/**
+ * 전투 시작 **전** 상대 덱을 먼저 보여 주는 정찰/출전 확인 패널.
+ *
+ * 사용자 요청(대기열 `tcg-feature-prebattle-scout`):
+ *  「전투 시작 전 상대 덱(편성 카드·속성·전투력 등)을 먼저 확인한 뒤
+ *    '전투 시작' 또는 '밖으로 나가기(철수)'를 선택할 수 있는 사전 정찰/출전 확인 단계 추가」
+ *
+ * 출전 함수가 적 편성을 만들어 둔 채 자동 전투만 멈추므로, 이 패널에서
+ * 적 카드·속성·전투력·반격 위협과 내 덱 전투력을 나란히 보고 결정할 수 있다.
+ */
+@Composable
+private fun BattleScoutOverlay(
+    state: TcgGameState,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val stage = state.activeStage?.let { com.game.tcg.core.model.StageCatalog.find(it) }
+    val enemyPower = BattleLineup.totalDisplayPower(
+        state.enemyUnits.map {
+            LineupUnit(
+                cardId = it.cardId,
+                name = it.name,
+                element = it.element,
+                atk = it.atk,
+                def = it.maxHp,
+                isBoss = it.isBoss
+            )
+        }
+    )
+    val myPower = state.deckDisplayPower
+    val modeLabel = when {
+        state.isRaidBattle -> "주간 레이드"
+        state.activeStage != null -> "스테이지"
+        state.isDemonLordBattle -> "마왕전"
+        state.isChapter2BossBattle -> "전초전"
+        else -> "일반 원정"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xF2050712))
+            // 아래 전투 화면 버튼이 눌리지 않게 입력을 막는다
+            .clickable { }
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "🛰 출전 전 정찰",
+                    color = Color.White,
+                    fontSize = TcgType.SECTION.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Spacer(Modifier.weight(1f))
+                ArenaPill(modeLabel, Color(0xFF00E5FF))
+            }
+            Text(
+                "${state.enemyName} — 적 ${state.enemyUnitCount}장 · 총 HP ${state.enemyMaxHp} · " +
+                    "속성 ${state.enemyElement.displayName}",
+                color = Color(0xFFD9D1F0),
+                fontSize = TcgType.BODY_SMALL.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ArenaPill("내 덱 ${state.party.size}/${state.unlockedDeckSize}", Color(0xFF4FC3F7))
+                ArenaPill("내 ⚔ $myPower", Color(0xFF00E5FF))
+                ArenaPill("적 ⚔ $enemyPower", Color(0xFFFF8A80))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ArenaPill("적 반격 ${state.enemyThreatPerTurn}/턴", Color(0xFFFFB74D))
+                ArenaPill("아군 생존 ${state.aliveSurvivorCount}장", Color(0xFF81C784))
+            }
+            if (stage != null) {
+                Text(
+                    "${stage.name} · 권장 전투력 ${stage.recommendedPower} — " +
+                        com.game.tcg.core.engine.StageEngine.readiness(myPower, stage).label,
+                    color = Color(0xFFD9D1F0),
+                    fontSize = TcgType.LABEL.sp,
+                    lineHeight = 17.sp
+                )
+            }
+
+            // ── 상대 편성 카드 목록 (카드·속성·HP·공격력) ──
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "상대 편성 ${state.enemyUnitCount}장",
+                    color = Color(0xFF00E5FF),
+                    fontSize = TcgType.LABEL.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                state.enemyUnits.forEach { unit -> ScoutEnemyRow(unit) }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            // ── 결정: 전투 시작 / 철수 ──
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF2A2438))
+                        .border(2.dp, Color(0xFFB0BEC5), RoundedCornerShape(14.dp))
+                        .clickable { onCancel() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("🚪 철수", color = Color.White, fontSize = TcgType.BODY.sp, fontWeight = FontWeight.Black)
+                        Text("밖으로 나가기", color = Color(0xB3FFFFFF), fontSize = TcgType.TILE_MARK.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFFFB74D), Color(0xFFFF8A3D), Color(0xFFFF7043))
+                            )
+                        )
+                        .border(2.dp, Color(0x66FFFFFF), RoundedCornerShape(14.dp))
+                        .clickable { onConfirm() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "⚔ 전투 시작",
+                            color = Color(0xFF2B1600),
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp
+                        )
+                        Text(
+                            "정찰 완료 · 교전 개시",
+                            color = Color(0xE62B1600),
+                            fontSize = TcgType.TILE_MARK.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            Text(
+                "철수해도 카드·덱·보상 손실은 없습니다 (레이드 도전 횟수도 되돌립니다)",
+                color = Color(0x99FFFFFF),
+                fontSize = TcgType.TILE_MARK.sp
+            )
+        }
+    }
+}
+
+/** 정찰 패널의 적 카드 1줄 — 아트·이름·HP/공격력·속성 */
+@Composable
+private fun ScoutEnemyRow(unit: EnemyUnit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xB3120E1E))
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(34.dp)
+                .aspectRatio(CardLayoutRules.TILE_ASPECT)
+                .clip(RoundedCornerShape(6.dp))
+                .border(1.dp, elementColor(unit.element).copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+        ) {
+            CardArtImage(
+                cardId = unit.cardId,
+                visual = VisualState.BATTLE,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                targetWidthPx = 120
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                unit.name,
+                color = Color.White,
+                fontSize = TcgType.LABEL.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                "HP ${unit.hp}/${unit.maxHp} · 공격 ${unit.atk}" + (if (unit.isBoss) " · BOSS" else ""),
+                color = Color(0xFFD9D1F0),
+                fontSize = TcgType.TILE_MARK.sp,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Pill(unit.element.displayName, elementColor(unit.element))
+    }
+}
+
+/* ──────────────── 🩸 빈사 구조 선택지 (2026-12-02 v0.9.0) ──────────────── */
+
+/**
+ * 사망 위기에 빠진 아군 카드의 「후퇴 / 계속 싸우기」 선택지.
+ *
+ * 사용자 요청(대기열 `tcg-feature-near-death-retreat`):
+ *  「전투 중 캐릭터가 사망 위기(치명상/HP 임계 이하 또는 빈사 판정)에 빠졌을 때
+ *    즉시 사망 처리하지 않고 플레이어가 해당 캐릭터를 후퇴시킬지 계속 싸울지 선택할 수 있는
+ *    팝업/선택지 추가 (자동전투 중에도 정지·선택 가능하도록 확인)」
+ *
+ * 자동 전투는 이 팝업이 뜨는 순간 멈춰 있고(상태의 `isAutoBattle = false`),
+ * 선택을 마치면 자동 전투 중이었다면 그대로 이어진다.
+ */
+@Composable
+private fun NearDeathPromptOverlay(
+    state: TcgGameState,
+    onRetreat: () -> Unit,
+    onContinue: () -> Unit
+) {
+    val member = state.nearDeathMember ?: return
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xD905030A))
+            .clickable { },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF15101F))
+                .border(2.dp, Color(0xFFFF7043), RoundedCornerShape(18.dp))
+                .navigationBarsPadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "🩸 사망 위기",
+                    color = Color(0xFFFF8A65),
+                    fontSize = TcgType.SECTION.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Spacer(Modifier.weight(1f))
+                Pill(DeckRules.slotLabel(member.slotIndex), Color(0xFF00E5FF))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .width(46.dp)
+                        .aspectRatio(CardLayoutRules.TILE_ASPECT)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0xFFFF7043), RoundedCornerShape(8.dp))
+                ) {
+                    CardArtImage(
+                        cardId = member.card.id,
+                        visual = VisualState.BATTLE,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                        targetWidthPx = 160
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        member.card.name,
+                        color = Color.White,
+                        fontSize = TcgType.BODY.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        "HP ${member.hp}/${member.maxHp} — 일격만 더 받으면 영구 상실(기억·강화 초기화)",
+                        color = Color(0xFFFFB74D),
+                        fontSize = TcgType.LABEL.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+            StatBar(ratio = member.hpRatio, color = Color(0xFFFF5252), height = 10)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF2A2438))
+                        .border(2.dp, Color(0xFF81C784), RoundedCornerShape(14.dp))
+                        .clickable { onRetreat() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("🏃 후퇴", color = Color.White, fontSize = TcgType.BODY.sp, fontWeight = FontWeight.Black)
+                        Text("카드 보존 · 대기열로", color = Color(0xB3FFFFFF), fontSize = TcgType.TILE_MARK.sp)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF2A2438))
+                        .border(2.dp, Color(0xFFFF8A80), RoundedCornerShape(14.dp))
+                        .clickable { onContinue() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("⚔ 계속", color = Color.White, fontSize = TcgType.BODY.sp, fontWeight = FontWeight.Black)
+                        Text("다음 일격에 상실", color = Color(0xB3FFFFFF), fontSize = TcgType.TILE_MARK.sp)
+                    }
+                }
+            }
+            Text(
+                "🤖 자동 전투는 여기서 멈췄습니다 — 선택하면 다시 이어집니다",
+                color = Color(0x99FFFFFF),
+                fontSize = TcgType.TILE_MARK.sp
+            )
+        }
+    }
 }

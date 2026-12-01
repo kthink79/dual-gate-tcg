@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -328,7 +330,12 @@ fun CollectionScreen(
             onCraftNew = onCraftNew,
             onLimitBreak = onLimitBreak,
             onToggleFavorite = { onToggleFavorite(state.selectedCardId) },
-            isFavorite = state.selectedCardId in favoriteIds
+            isFavorite = state.selectedCardId in favoriteIds,
+            // 2026-12-02 v0.9.0 — 상세 모달에서 강화·합성을 바로 진행 (대기열 `tcg-ui-character-manage-enhance-fusion`)
+            onUpgrade = onUpgrade,
+            onCraft = onCraft,
+            onTranscend = onTranscend,
+            onOpenShop = onOpenShop
         )
     }
 
@@ -391,8 +398,16 @@ private fun CatalogDetailDialog(
     onCraftNew: () -> Unit,
     onLimitBreak: () -> Unit,
     onToggleFavorite: () -> Unit = {},
-    isFavorite: Boolean = false
+    isFavorite: Boolean = false,
+    // 2026-12-02 v0.9.0 — 모달 안에서 강화·합성까지 바로 (성장 화면 섹션을 그대로 재사용)
+    onUpgrade: (Int) -> Unit = {},
+    onCraft: (Int) -> Unit = {},
+    onTranscend: (Int) -> Unit = {},
+    onOpenShop: () -> Unit = {}
 ) {
+    // 2026-12-02 v0.9.0 — 상세 모달 상단 탭: 🖼 정보 / ⚒ 강화 / 🧪 합성
+    var detailTab by remember { mutableIntStateOf(0) }
+
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -418,6 +433,11 @@ private fun CatalogDetailDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 2026-12-02 v0.9.0 — 대기열 `tcg-ui-character-manage-bottom-inset`
+                    //  다이얼로그는 프레임 밖(전체 화면)이라 시스템 바 인셋을 스스로 받지 못한다.
+                    //  상단 바(상태바)·하단 버튼(내비게이션 바)이 가리지 않도록 양쪽 인셋을 넣는다.
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -473,28 +493,55 @@ private fun CatalogDetailDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    CatalogTab(
-                        state = state,
-                        selected = selected,
-                        isOwned = isOwned,
-                        profileTitle = profileTitle,
-                        isDemonLordCard = isDemonLordCard,
-                        browseIds = browseIds,
-                        onSelectCard = onSelectCard,
-                        onOpenViewer = onOpenViewer,
-                        onSelectVisual = onSelectVisual,
-                        onGaze = onGaze,
-                        onPurify = onPurify,
-                        onMemoryRecall = onMemoryRecall,
-                        onSetLobbyHero = onSetLobbyHero,
-                        onDeployToParty = onDeployToParty,
-                        onUndeployFromParty = onUndeployFromParty,
-                        videoCount = videoCount,
-                        onReplayVideo = onReplayVideo,
-                        onCraftNew = onCraftNew,
-                        onLimitBreak = onLimitBreak,
-                        artWidth = artWidth
-                    )
+                    // 2026-12-02 v0.9.0 — 모달 안에서 ⚒ 강화 · 🧪 합성을 바로 진행
+                    //  (대기열 `tcg-ui-character-manage-enhance-fusion`)
+                    TcgIconTabBar(
+                        tabs = listOf("🖼" to "정보", "⚒" to "강화", "🧪" to "합성"),
+                        selectedIndex = detailTab,
+                        accent = TcgColors.Violet
+                    ) { detailTab = it }
+
+                    when (detailTab) {
+                        1 -> {
+                            UpgradeSection(state, selected, onUpgrade, onOpenShop)
+                        }
+                        2 -> {
+                            SynthesisSection(state, selected, onCraft, onTranscend)
+                        }
+                        else -> CatalogTab(
+                            state = state,
+                            selected = selected,
+                            isOwned = isOwned,
+                            profileTitle = profileTitle,
+                            isDemonLordCard = isDemonLordCard,
+                            browseIds = browseIds,
+                            onSelectCard = onSelectCard,
+                            onOpenViewer = onOpenViewer,
+                            onSelectVisual = onSelectVisual,
+                            onGaze = onGaze,
+                            onPurify = onPurify,
+                            onMemoryRecall = onMemoryRecall,
+                            onSetLobbyHero = onSetLobbyHero,
+                            onDeployToParty = onDeployToParty,
+                            onUndeployFromParty = onUndeployFromParty,
+                            videoCount = videoCount,
+                            onReplayVideo = onReplayVideo,
+                            onCraftNew = onCraftNew,
+                            onLimitBreak = onLimitBreak,
+                            artWidth = artWidth
+                        )
+                    }
+                    // 강화·합성 결과 메시지 (성장 화면과 같은 문구를 여기서도 보여 준다)
+                    if (detailTab != 0 && state.growthMessage != null) {
+                        Text(
+                            state.growthMessage,
+                            color = TcgColors.Text.copy(alpha = 0.9f),
+                            fontSize = TcgType.LABEL.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                    // 스크롤 끝 클릭 여유 — 마지막 버튼(한계 돌파·신규 연성)이 내비게이션 바/화면 끝에 붙지 않게
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }

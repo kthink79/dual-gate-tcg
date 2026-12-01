@@ -30,6 +30,7 @@ import com.game.tcg.core.engine.ITemptationEngine
 import com.game.tcg.core.engine.ITrustRiftEngine
 import com.game.tcg.core.engine.ManaEngine
 import com.game.tcg.core.engine.MemoryRecallEngine
+import com.game.tcg.core.engine.NearDeathRule
 import com.game.tcg.core.engine.PairUltimateEngine
 import com.game.tcg.core.engine.RealWorldActivity
 import com.game.tcg.core.engine.RoguelikeLifecycleEngine
@@ -558,10 +559,38 @@ data class TcgGameState(
      * null 이 아니면 로비에 배너가 뜨고, **사용자가 확인하기 전에는 저장 파일을 덮어쓰지 않는다**
      * (원본은 `dual_gate_save.dat.bak` 으로 보관되어 있다).
      */
-    val saveRecoveryNotice: String? = null
+    val saveRecoveryNotice: String? = null,
+    // ── 🛰 전투 전 정찰 · 빈사 구조 (2026-12-02 v0.9.0) ──
+    /**
+     * 전투 시작 전 정찰/출전 확인 단계가 떠 있는지 — 2026-12-02 v0.9.0.
+     *
+     * 사용자 요청 `tcg-feature-prebattle-scout`: "전투 시작 전 상대 덱(편성 카드·속성·전투력 등)을
+     * 먼저 확인한 뒤 '전투 시작' 또는 '밖으로 나가기(철수)'를 선택".
+     * 출전 함수가 이 값을 true 로 세우면, 패널이 떠 있는 동안 자동 전투·공격 입력이 멈추고
+     * 플레이어가 「전투 시작」([confirmBattleScout]) 또는 「철수」([cancelBattleScout])를 고른다.
+     * (전투 화면 위 정찰 패널)
+     */
+    val battleScoutOpen: Boolean = false,
+    /**
+     * 빈사 구조 선택지가 떠 있는 슬롯 번호 (-1 = 없음) — 2026-12-02 v0.9.0.
+     *
+     * 사용자 요청 `tcg-feature-near-death-retreat`. 이 값이 0 이상이면 자동 전투가 멈추고
+     * 전투 화면이 「후퇴 / 계속 싸우기」 팝업을 띄운다.
+     */
+    val nearDeathPromptSlot: Int = -1,
+    /** 이번 전투에서 이미 빈사 선택지를 물은 카드 번호 — 같은 카드에 두 번 묻지 않는다 */
+    val nearDeathAskedCardIds: Set<Int> = emptySet(),
+    /** 빈사 선택 뒤 자동 전투를 다시 켤지 (자동전투 중이었다면 그대로 이어진다) */
+    val nearDeathAutoResume: Boolean = false
 ) {
     /** 생존 아군 수 (오의 조건 판정용) */
     val aliveSurvivorCount: Int get() = party.count { it.isAlive }
+
+    /** 지금 빈사 구조 선택지를 기다리는 파티원 (없으면 null) — 2026-12-02 v0.9.0 */
+    val nearDeathMember: PartyMember? get() = party.firstOrNull { it.slotIndex == nearDeathPromptSlot }
+
+    /** 빈사 선택지가 떠 있는지 */
+    val isNearDeathPromptOpen: Boolean get() = nearDeathPromptSlot >= 0 && nearDeathMember != null
 
     // ── 적 진영 파생 상태 (다중 적 카드 전투) ──
 
@@ -1757,7 +1786,7 @@ class TcgGameViewModel(
                     mana = ManaState(1, 1),
                     battleLog = s.battleLog + "[교전 개시] 차원 틈새의 마수와 조우! 전열 3장 전개.",
                     statusMessage = "[이벤트 B] 즉시 전투 진입 — 이계 전투 탭으로 이동하세요."
-                )
+                ).withBattleScout()
             } else {
                 s.copy(
                     eventBChoice = "B_SCOUT",
@@ -1818,7 +1847,7 @@ class TcgGameViewModel(
                     penalty.debuffDescription
                 ),
                 statusMessage = "[마왕전] 릴리스가 심연의 옥좌에서 일어섰다. (홀림 ${s.combatPenalty.totalStacks}스택 적용)"
-            )
+            ).withBattleScout()
         }
     }
 
@@ -1860,6 +1889,110 @@ class TcgGameViewModel(
                 pendingLootGems = 5,
                 battleLog = base.battleLog + "[원정 개시] 차원 틈새의 마수 — HP 12000 / 카드 공격력 900 · 9장",
                 statusMessage = "[원정] 차원 틈새의 마수와 교전을 시작합니다."
+            ).withBattleScout()
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────
+    // 🛰 출전 전 정찰 · 🩸 빈사 구조 (2026-12-02 v0.9.0 대기열 2건)
+    // ──────────────────────────────────────────────────────────────
+
+    /**
+     * 출전 함수가 돌려주는 상태를 **정찰 단계**로 바꿔 준다.
+     *
+     * 대기열 `tcg-feature-prebattle-scout`:
+     * 「전투 시작 전 상대 덱(편성 카드·속성·전투력 등)을 먼저 확인한 뒤
+     *   '전투 시작' 또는 '밖으로 나가기(철수)'를 선택할 수 있는 사전 정찰/출전 확인 단계 추가」
+     *
+     * 출전한 상태 그대로 적 편성은 만들어 두고, 자동 전투만 멈춰 전투 화면 위에
+     * 정찰 패널을 띄운다. 플레이어가 「⚔ 전투 시작」을 누르면 [confirmBattleScout] 이 이어간다.
+     */
+    private fun TcgGameState.withBattleScout(): TcgGameState {
+        if (party.isEmpty()) return this
+        return copy(
+            battleScoutOpen = true,
+            nearDeathPromptSlot = -1,
+            nearDeathAskedCardIds = emptySet(),
+            nearDeathAutoResume = false,
+            battleLog = battleLog + "[정찰] ${enemyName} — 적 ${enemyUnits.size}장 / 총 HP ${enemyHp} / 대표 속성 ${enemyElement.displayName} · 출전 확인 대기",
+            statusMessage = "[정찰] ${enemyName} 편성 ${enemyUnits.size}장을 확인했습니다 — 「전투 시작」 또는 「철수」를 고르세요."
+        )
+    }
+
+    /**
+     * 정찰 패널의 「⚔ 전투 시작」 — 정찰 패널을 닫고 교전을 시작한다.
+     * (자동 전투 상태는 출전 전 설정을 그대로 이어받는다 — 패널이 떠 있는 동안만 멈춰 있다.)
+     */
+    fun confirmBattleScout() {
+        updateState { s ->
+            if (!s.battleScoutOpen) return@updateState s
+            s.copy(
+                battleScoutOpen = false,
+                nearDeathPromptSlot = -1,
+                statusMessage = "[출전] ${s.enemyName} 교전 개시 — 적 ${s.enemyAliveCount}장",
+                battleLog = s.battleLog + "[출전] 정찰 완료 — ${s.enemyName}와(과) 교전 개시"
+            )
+        }
+    }
+
+    /** 정찰 패널의 「🚪 철수(밖으로 나가기)」 — 교전 없이 돌아간다 (카드·덱 손실 없음) */
+    fun cancelBattleScout() {
+        updateState { s ->
+            if (!s.battleScoutOpen) return@updateState s
+            val wasRaid = s.isRaidBattle
+            val back = when {
+                wasRaid -> LobbyDestination.RAID
+                s.activeStage != null -> LobbyDestination.STAGE
+                else -> LobbyDestination.LOBBY
+            }
+            s.copy(
+                battleScoutOpen = false,
+                isAutoBattle = false,
+                nearDeathPromptSlot = -1,
+                // 정찰만 하고 나갔으므로 레이드 도전 횟수는 되돌린다
+                raidAttempts = if (wasRaid) (s.raidAttempts - 1).coerceAtLeast(0) else s.raidAttempts,
+                isRaidBattle = false,
+                isRaidResult = false,
+                activeStage = null,
+                currentScreen = back,
+                audioScene = AudioScene.LOBBY,
+                battleLog = s.battleLog + "[철수] ${s.enemyName} 정찰만 하고 교전 없이 퇴각",
+                statusMessage = "[철수] ${s.enemyName}와(과) 싸우지 않고 나왔습니다 — 출전 덱·카드는 그대로입니다."
+            )
+        }
+    }
+
+    /**
+     * 🩸 빈사 구조 — 「후퇴」. 마나·턴 제한 없이 안전하게 대기열로 보낸다(카드 상실 없음).
+     * 대기열 `tcg-feature-near-death-retreat`.
+     */
+    fun nearDeathRetreat() {
+        updateState { s ->
+            val member = s.nearDeathMember
+                ?: return@updateState s.copy(nearDeathPromptSlot = -1)
+            s.copy(
+                party = s.party.filterNot { it.slotIndex == member.slotIndex },
+                battleReserve = (s.battleReserve + member.card).distinctBy { it.id },
+                nearDeathPromptSlot = -1,
+                isAutoBattle = s.nearDeathAutoResume,
+                nearDeathAutoResume = false,
+                battleLog = s.battleLog + "[빈사 구조] ${member.card.name} 후퇴 — HP ${member.hp}/${member.maxHp} 상태로 대기열 복귀 (상실 없음)",
+                statusMessage = "[빈사 구조] ${member.card.name}을(를) 후퇴시켰습니다 — 카드 상실 없이 대기열로."
+            )
+        }
+    }
+
+    /** 🩸 빈사 구조 — 「계속 싸운다」. 이번 전투에서는 더 잡아 주지 않고 그대로 싸운다. */
+    fun nearDeathContinue() {
+        updateState { s ->
+            val member = s.nearDeathMember
+                ?: return@updateState s.copy(nearDeathPromptSlot = -1)
+            s.copy(
+                nearDeathPromptSlot = -1,
+                isAutoBattle = s.nearDeathAutoResume,
+                nearDeathAutoResume = false,
+                battleLog = s.battleLog + "[빈사] ${member.card.name} 계속 전투 — 다음 치명타는 후퇴 없이 쓰러집니다.",
+                statusMessage = "[계속 전투] ${member.card.name} HP ${member.hp}/${member.maxHp} — 다음 일격에 쓰러질 수 있습니다."
             )
         }
     }
@@ -2186,6 +2319,10 @@ class TcgGameViewModel(
             battleResult = panel,
             lastBattleLostCards = lostCards,
             isAutoBattle = false,
+            // 2026-12-02 v0.9.0 — 빈사 선택지·정찰 패널은 전투가 끝나면 함께 닫는다
+            nearDeathPromptSlot = -1,
+            nearDeathAutoResume = false,
+            battleScoutOpen = false,
             // v0.8.0 — 레이드 전투에서 전멸하면 모드 표시를 풀고 안내만 남긴다(재도전 가능)
             isRaidBattle = false,
             raidMessage = if (s.isRaidBattle) "[주간 레이드] 패배 — 덱을 보강해 다시 도전하세요(" +
@@ -2230,6 +2367,10 @@ class TcgGameViewModel(
         var state = s.copy(
             enemyUnits = s.enemyUnits.map { if (it.isAlive) it.copy(hp = 0) else it },
             mana = newMana,
+            // 2026-12-02 v0.9.0 — 전투 종료 시 정찰·빈사 선택지 정리
+            battleScoutOpen = false,
+            nearDeathPromptSlot = -1,
+            nearDeathAutoResume = false,
             ownedCards = s.ownedCards.toList(),
             battleLog = s.battleLog + logLines +
                     "[전투 승리] ${s.enemyName} 토벌 완료!" +
@@ -2432,6 +2573,8 @@ class TcgGameViewModel(
                 val edgeElements = party.filter { it.isAlive && it.isFrontRow }.ifEmpty { party.filter { it.isAlive } }
                     .map { it.card.element }
                 val frontPenalty = if (victim.isFrontRow) s.frontRowDefensePenaltyPercent else 0
+                // 2026-12-02 v0.9.0 — 🩸 빈사 구조: 아직 선택지를 묻지 않은 카드는 치명타를 1 HP 로 붙잡는다
+                // (대기열 `tcg-feature-near-death-retreat` — 즉시 영구 상실 방지)
                 // 2026-11-29 v0.8.0 — 조합 시너지 방어 보너스도 받는 피해 감소에 합산한다
                 val synergyDefense = s.synergyDefensePercent
                 val mitigated = SquadBattleEngine.enemyHitDamage(
@@ -2442,7 +2585,12 @@ class TcgGameViewModel(
                     defenseBonusPercent = s.defenseBonusPercent + synergyDefense,
                     frontRowDecayPercent = frontPenalty
                 )
-                val newHp = (victim.hp - mitigated).coerceAtLeast(0)
+                val newHp = NearDeathRule.hpAfterEnemyHit(
+                    hp = victim.hp,
+                    damage = mitigated,
+                    guard = NearDeathRule.guardFor(victim.card.id in s.nearDeathAskedCardIds)
+                )
+                val savedByGuard = victim.hp - mitigated <= 0 && newHp > 0
                 party = party.map { if (it.slotIndex == victim.slotIndex) it.copy(hp = newHp) else it }
                 lastDamage = mitigated
                 lastVictimSlot = victim.slotIndex
@@ -2453,6 +2601,7 @@ class TcgGameViewModel(
                         (if (s.defenseBonusPercent > 0) ", 방어 보너스 -${s.defenseBonusPercent}%" else "") +
                         (if (synergyDefense > 0) ", 시너지 방어 -$synergyDefense%" else "") +
                         (if (frontPenalty > 0) ", 전열 결손 방어 -$frontPenalty%" else "") +
+                        (if (savedByGuard) ", 🩸 빈사로 붙잡음" else "") +
                         ") · 잔여 HP $newHp/${victim.maxHp}"
 
                 if (newHp <= 0) {
@@ -2487,6 +2636,24 @@ class TcgGameViewModel(
 
             // 전멸이면 DEFEAT 오버레이 (2026-11-17)
             if (post.party.isEmpty()) post = applyDefeat(post, post.lastBattleLostCards)
+            else {
+                // ── 🩸 빈사 구조 선택지 (2026-12-02 v0.9.0) ──
+                // 이번 반격으로 사망 위기(HP 15% 이하 또는 1 HP 빈사)에 빠진 카드가 있으면
+                // 자동 전투를 **멈추고** 전투 화면이 「후퇴 / 계속 싸우기」를 묻는다.
+                val inCrisis = post.party.firstOrNull { m ->
+                    NearDeathRule.shouldAsk(m.hp, m.maxHp, m.card.id in post.nearDeathAskedCardIds)
+                }
+                if (inCrisis != null) {
+                    post = post.copy(
+                        nearDeathPromptSlot = inCrisis.slotIndex,
+                        nearDeathAskedCardIds = post.nearDeathAskedCardIds + inCrisis.card.id,
+                        nearDeathAutoResume = s.isAutoBattle,
+                        isAutoBattle = false,
+                        battleLog = post.battleLog + "[빈사] ${inCrisis.card.name} HP ${inCrisis.hp}/${inCrisis.maxHp} — 후퇴 선택 대기",
+                        statusMessage = "[빈사] ${inCrisis.card.name}이(가) 사망 위기입니다 — 후퇴할지 계속 싸울지 고르세요."
+                    )
+                }
+            }
             post
         }
     }
@@ -3042,7 +3209,7 @@ class TcgGameViewModel(
                     "권장 전투력 ${stage.recommendedPower} · 내 덱 ${s.deckTotalPower} (${StageEngine.readiness(s.deckTotalPower, stage).label})"
                 ),
                 statusMessage = "[스테이지 $number] ${stage.name} 출전 — ${StageEngine.readiness(s.deckTotalPower, stage).label}"
-            )
+            ).withBattleScout()
         }
         return started
     }
@@ -3141,7 +3308,7 @@ class TcgGameViewModel(
                     "유리 속성 ${boss.advantageElement?.displayName ?: "없음"} 으로 때리면 +${WeeklyRaidEngine.ADVANTAGE_BONUS_PERCENT}% 추가 피해 · 시너지 ${base.synergyAttackPercent}%"
                 ),
                 statusMessage = "[주간 레이드] ${boss.displayName} 도전 — 유리 속성 ${boss.advantageElement?.displayName ?: "없음"}"
-            )
+            ).withBattleScout()
         }
         return started
     }
@@ -4189,7 +4356,7 @@ class TcgGameViewModel(
                     node.bossSkill
                 ),
                 statusMessage = "[전초전] ${node.bossName}와(과) 조우했습니다. 아군 2명 생존 + 마나 3으로 페어 오의를 노리세요."
-            )
+            ).withBattleScout()
         }
     }
 

@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -53,6 +55,11 @@ import com.game.tcg.core.model.VisualState
  *  - 하단 ‹ › 버튼으로 **보유 캐릭터를 그 자리에서 계속 넘겨 본다**
  *
  * 잠긴 복장(일상 30 · 데이트 70)은 탭에 🔒 로 표시되고 눌러도 전환되지 않는다.
+ *
+ * 2026-12-02 v0.9.0 — 대기열 `tcg-ui-character-enlarge-bottom-inset`:
+ *  전체화면 다이얼로그의 상단 바에 `statusBarsPadding`, 하단 메뉴(4종 탭·이전/다음)에
+ *  `navigationBarsPadding` + 16dp 여백을 넣어 휴대폰 시스템 내비게이션 바에 가리거나
+ *  눌리지 않게 했다(엣지-투-엣지 다이얼로그는 인셋을 스스로 받지 못한다).
  */
 private const val MAX_SCALE = 6f
 
@@ -90,6 +97,7 @@ fun CharacterArtViewer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -174,8 +182,9 @@ fun CharacterArtViewer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {

@@ -265,6 +265,11 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onResultGrowth = { audio.click(); viewModel.battleResultToGrowth() },
                             onResultDeck = { audio.click(); viewModel.battleResultToDeck() },
                             onResultLobby = { audio.click(); viewModel.battleResultToLobby() },
+                            // 🛰 출전 전 정찰 · 🩸 빈사 구조 (2026-12-02 v0.9.0)
+                            onConfirmScout = { audio.click(); viewModel.confirmBattleScout() },
+                            onCancelScout = { audio.click(); viewModel.cancelBattleScout() },
+                            onNearDeathRetreat = { audio.click(); viewModel.nearDeathRetreat() },
+                            onNearDeathContinue = { audio.click(); viewModel.nearDeathContinue() },
                             audioManager = audio
                         )
                         LobbyDestination.EXPLORATION -> ExplorationScreen(

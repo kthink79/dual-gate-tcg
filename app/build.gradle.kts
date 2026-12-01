@@ -12,11 +12,11 @@ android {
         applicationId = "com.game.tcg"
         minSdk = 26
         targetSdk = 35
-        // 2026-11-29 v0.8.0: 백그라운드 디바운스 저장(350ms·IO) + onStop 즉시 저장, 손상 세이브 .bak 보존·
-        //                    복구 배너, 세이브 텍스트 내보내기/가져오기, 자동전투 「연출 끄기(즉시)」,
-        //                    도감 검색·필터·즐겨찾기, 주간 속성 보스 레이드, 조합 시너지 버프
-        versionCode = 9
-        versionName = "0.8.0"
+        // 2026-12-02 v0.9.0: 신규 6인(222~227) 탑재·213-3 교체, 출전 전 정찰(상대 덱 확인 후 전투 시작/철수),
+        //                    빈사 구조(사망 위기 시 후퇴/계속 선택·자동전투 정지), 캐릭터 관리 상세 모달
+        //                    안전 여백·강화/합성 탭, 크게 보기 하단 인셋
+        versionCode = 10
+        versionName = "0.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
