@@ -12,11 +12,9 @@ android {
         applicationId = "com.game.tcg"
         minSdk = 26
         targetSdk = 35
-        // 2026-12-02 v0.9.0: 신규 6인(222~227) 탑재·213-3 교체, 출전 전 정찰(상대 덱 확인 후 전투 시작/철수),
-        //                    빈사 구조(사망 위기 시 후퇴/계속 선택·자동전투 정지), 캐릭터 관리 상세 모달
-        //                    안전 여백·강화/합성 탭, 크게 보기 하단 인셋
-        versionCode = 10
-        versionName = "0.9.0"
+        // 2026-12-03 v0.9.1: 신규 2인(228 루비·229 시엘) 탑재 — 루비(FIRE)·시엘(WIND) 4페어 각 4장 총 8장
+        versionCode = 11
+        versionName = "0.9.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

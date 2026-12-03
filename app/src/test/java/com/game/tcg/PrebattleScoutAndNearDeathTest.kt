@@ -21,7 +21,7 @@ import kotlin.random.Random
  *  - `tcg-feature-prebattle-scout` — 출전 전 상대 덱 확인 후 「전투 시작 / 철수」
  *  - `tcg-feature-near-death-retreat` — 사망 위기에서 즉시 상실 대신 「후퇴 / 계속」
  *
- * 그리고 같은 빌드에 탑재한 신규 6인(No.222~227)의 등록 상태를 함께 확인한다.
+ * 그리고 같은 빌드에 탑재한 신규 6인(No.222~227)과 v0.9.1 신규 2인(No.228~229)의 등록 상태를 함께 확인한다.
  */
 class PrebattleScoutAndNearDeathTest {
 
@@ -181,9 +181,9 @@ class PrebattleScoutAndNearDeathTest {
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `신규 6인은 4종 아트와 함께 220명 로스터에 들어간다`() {
-        assertEquals(220, CardCatalog.ROSTER_SIZE)
-        assertEquals(220, CardCatalog.ALL.size)
+    fun `신규 6인은 4종 아트와 함께 222명 로스터에 들어간다`() {
+        assertEquals(222, CardCatalog.ROSTER_SIZE)
+        assertEquals(222, CardCatalog.ALL.size)
         (222..227).forEach { id ->
             assertTrue("#$id 아트 등록", CharacterArtRegistry.hasArt(id))
             assertEquals(
@@ -195,6 +195,27 @@ class PrebattleScoutAndNearDeathTest {
         }
         assertEquals(Element.LIGHT, CardCatalog.require(227).element)
         assertEquals("루미나", CardCatalog.require(227).name)
-        assertEquals(220, TcgGameViewModel.profiles().size)
+        assertEquals(222, TcgGameViewModel.profiles().size)
+    }
+
+    @Test
+    fun `v091 신규 2인 루비·시엘은 4종 아트와 함께 222명 로스터에 들어간다`() {
+        listOf(228, 229).forEach { id ->
+            assertTrue("#$id 아트 등록", CharacterArtRegistry.hasArt(id))
+            assertEquals(
+                "#$id 4종 비주얼",
+                4,
+                VisualState.entries.count { CharacterArtRegistry.resId(id, it) != null }
+            )
+            assertTrue("#$id NEW 표시", CardCatalog.isNewWave(id))
+            assertEquals("#$id 친밀도 시드", CardCatalog.ROSTER_BOND_SEED, CardCatalog.require(id).bondSeed)
+            assertTrue("#$id 칭호", CardCatalog.require(id).title.isNotBlank())
+            assertTrue("#$id 스킬", CardCatalog.require(id).skill.isNotBlank())
+        }
+        assertEquals("루비", CardCatalog.require(228).name)
+        assertEquals(Element.FIRE, CardCatalog.require(228).element)
+        assertEquals("시엘", CardCatalog.require(229).name)
+        assertEquals(Element.WIND, CardCatalog.require(229).element)
+        assertEquals(229, CardCatalog.ALL.last().id)
     }
 }
