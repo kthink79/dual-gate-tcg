@@ -12,9 +12,10 @@ android {
         applicationId = "com.game.tcg"
         minSdk = 26
         targetSdk = 35
-        // 2026-12-03 v0.9.1: 신규 2인(228 루비·229 시엘) 탑재 — 루비(FIRE)·시엘(WIND) 4페어 각 4장 총 8장
-        versionCode = 11
-        versionName = "0.9.1"
+        // 2026-12-03 v0.9.2: 신규 3인(230 베로니카·231 세레나·232 클로에) 4페어 12장 탑재
+        //                    + 메뉴·카드 뽑기 효과음(CLICK·PACK_OPEN·SUMMON) 삭제, 전투·승패음과 BGM 유지
+        versionCode = 12
+        versionName = "0.9.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

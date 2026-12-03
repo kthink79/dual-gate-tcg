@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.game.tcg.audio.SfxEffect
 import com.game.tcg.core.model.PackCatalog
 import com.game.tcg.core.model.PackDefinition
 import com.game.tcg.core.model.PackKind
@@ -56,7 +55,6 @@ fun PackShopScreen(
     onRevealAllDraws: () -> Unit = {},
     onCloseOpening: () -> Unit = {},
     onReplayOpening: () -> Unit = {},
-    onSfx: (SfxEffect) -> Unit = {},
     onVideoStart: () -> Unit = {},
     onVideoEnd: () -> Unit = {}
 ) {
@@ -183,7 +181,6 @@ fun PackShopScreen(
                 onClose = onCloseOpening,
                 onOpenGrowth = onOpenGrowth,
                 onOpenCollection = onOpenCollection,
-                onSfx = onSfx,
                 onVideoStart = onVideoStart,
                 onVideoEnd = onVideoEnd
             )

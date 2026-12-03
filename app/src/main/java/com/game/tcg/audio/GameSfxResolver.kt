@@ -8,9 +8,12 @@ package com.game.tcg.audio
  */
 object GameSfxResolver {
 
-    /** 성장 계열 액션 결과 성공 여부 → 강화 성공음 */
+    /**
+     * 성장 계열 액션 결과 성공 여부 → 강화 성공음.
+     * v0.9.2 부터 실패 시의 클릭음은 삭제되어 무음(null)이다.
+     */
     fun forUpgrade(success: Boolean): SfxEffect? =
-        if (success) SfxEffect.UPGRADE else SfxEffect.CLICK
+        if (success) SfxEffect.UPGRADE else null
 
     /** 전투 정산 — 승리/패배 */
     fun forBattleOutcome(enemyHp: Int, aliveAllies: Int): SfxEffect? = when {

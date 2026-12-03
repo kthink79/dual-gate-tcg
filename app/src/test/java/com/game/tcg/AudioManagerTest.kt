@@ -188,18 +188,18 @@ class AudioManagerTest {
         val player = RecordingPlayer()
         val audio = AudioManager(player, InMemoryAudioPrefs())
 
-        audio.click()
-        assertEquals(listOf(SfxEffect.CLICK), player.sfxPlays)
+        audio.attack()
+        assertEquals(listOf(SfxEffect.ATTACK), player.sfxPlays)
 
         val off = audio.toggleSfx()
         assertFalse(off.sfxEnabled)
         audio.attack()
         audio.victory()
-        assertEquals(listOf(SfxEffect.CLICK), player.sfxPlays)
+        assertEquals(listOf(SfxEffect.ATTACK), player.sfxPlays)
 
         audio.toggleSfx()
         audio.attack()
-        assertEquals(listOf(SfxEffect.CLICK, SfxEffect.ATTACK), player.sfxPlays)
+        assertEquals(listOf(SfxEffect.ATTACK, SfxEffect.ATTACK), player.sfxPlays)
     }
 
     @Test
@@ -264,9 +264,37 @@ class AudioManagerTest {
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `강화 성공은 업그레이드음 실패는 클릭음이다`() {
+    fun `강화 성공은 업그레이드음 실패는 무음이다`() {
         assertEquals(SfxEffect.UPGRADE, GameSfxResolver.forUpgrade(success = true))
-        assertEquals(SfxEffect.CLICK, GameSfxResolver.forUpgrade(success = false))
+        assertNull(GameSfxResolver.forUpgrade(success = false))
+    }
+
+    @Test
+    fun `v092 삭제 효과음은 어떤 경로로 호출해도 재생되지 않는다`() {
+        val player = RecordingPlayer()
+        val audio = AudioManager(player, InMemoryAudioPrefs())
+
+        // 메뉴·탭 클릭음, 카드팩 개봉, 소환 — 모두 무음
+        audio.playSfx(SfxEffect.CLICK)
+        audio.playSfx(SfxEffect.PACK_OPEN)
+        audio.playSfx(SfxEffect.SUMMON)
+        assertEquals(emptyList<SfxEffect>(), player.sfxPlays)
+
+        // 전투·강화·승패 효과음은 그대로 들린다
+        audio.attack()
+        audio.skill()
+        audio.hit()
+        audio.upgrade()
+        audio.victory()
+        audio.defeat()
+        assertEquals(
+            listOf(
+                SfxEffect.ATTACK, SfxEffect.SKILL, SfxEffect.HIT,
+                SfxEffect.UPGRADE, SfxEffect.VICTORY, SfxEffect.DEFEAT
+            ),
+            player.sfxPlays
+        )
+        assertEquals(3, AudioManager.SILENCED_EFFECTS.size)
     }
 
     @Test
@@ -282,12 +310,12 @@ class AudioManagerTest {
         val audio = AudioManager(player, InMemoryAudioPrefs())
 
         audio.updateScene(AudioScene.INTRO)
-        audio.click()
+        audio.playSfx(SfxEffect.CLICK)
         audio.attack()
         audio.skill()
         audio.hit()
-        audio.summon()
-        audio.packOpen()
+        audio.playSfx(SfxEffect.SUMMON)
+        audio.playSfx(SfxEffect.PACK_OPEN)
         audio.upgrade()
         audio.victory()
         audio.defeat()

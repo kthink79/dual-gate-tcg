@@ -23,9 +23,12 @@ enum class BgmTrack(@RawRes val resId: Int, val label: String) {
 
 /**
  * 효과음 9종 — 저지연 재생을 위해 SoundPool 로 미리 적재한다.
+ *
+ * 2026-12-03 v0.9.2 사용자 요청으로 CLICK · PACK_OPEN · SUMMON 은 재생하지 않는다
+ * (`AudioManager.SILENCED_EFFECTS`). 리소스와 enum 은 세이브·설정 호환을 위해 유지한다.
  */
 enum class SfxEffect(@RawRes val resId: Int, val label: String) {
-    /** UI 버튼 · 탭 */
+    /** (v0.9.2 재생 중지) UI 버튼 · 탭 */
     CLICK(R.raw.sfx_click, "버튼"),
     /** 일반 공격 타격 */
     ATTACK(R.raw.sfx_attack, "공격"),
@@ -33,9 +36,9 @@ enum class SfxEffect(@RawRes val resId: Int, val label: String) {
     SKILL(R.raw.sfx_skill, "스킬"),
     /** 피격 */
     HIT(R.raw.sfx_hit, "피격"),
-    /** 현실 소환 · 영입 */
+    /** (v0.9.2 재생 중지) 현실 소환 · 영입 */
     SUMMON(R.raw.sfx_summon, "소환"),
-    /** 카드팩 개봉 팡파르 */
+    /** (v0.9.2 재생 중지) 카드팩 개봉 팡파르 */
     PACK_OPEN(R.raw.sfx_pack_open, "카드팩 개봉"),
     /** 강화 · 연성 · 초월 · 장비 장착 성공 */
     UPGRADE(R.raw.sfx_upgrade, "강화 성공"),

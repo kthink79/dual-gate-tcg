@@ -6,9 +6,9 @@ import com.game.tcg.core.model.VisualState
 /**
  * 카드 번호 + 4종 비주얼 상태 → 드로어블 리소스 매핑 테이블.
  *
- * 2026-12-03(v0.9.1) 기준 **228명 × 4비주얼 = JPG 912장**
+ * 2026-12-03(v0.9.2) 기준 **231명 × 4비주얼 = JPG 924장**
  * (`res/drawable-nodpi/char_{번호}_{battle|casual|date|miniature}.jpg`)을 정식 등록했다.
- * (플레이 로스터 222명 + 중간 보스 6명 = 228명)
+ * (플레이 로스터 225명 + 중간 보스 6명 = 231명)
  * 도감·로비·전투·현실 교감·의상 선택의 모든 이미지는 이 표를 통해서만 해석된다.
  * (표에 없는 번호는 null → 호출부가 플레이스홀더로 대체한다.)
  *
@@ -1391,6 +1391,24 @@ object CharacterArtRegistry {
             R.drawable.char_229_casual,
             R.drawable.char_229_date,
             R.drawable.char_229_miniature
+        ),
+        230 to intArrayOf(
+            R.drawable.char_230_battle,
+            R.drawable.char_230_casual,
+            R.drawable.char_230_date,
+            R.drawable.char_230_miniature
+        ),
+        231 to intArrayOf(
+            R.drawable.char_231_battle,
+            R.drawable.char_231_casual,
+            R.drawable.char_231_date,
+            R.drawable.char_231_miniature
+        ),
+        232 to intArrayOf(
+            R.drawable.char_232_battle,
+            R.drawable.char_232_casual,
+            R.drawable.char_232_date,
+            R.drawable.char_232_miniature
         ),
 
     )

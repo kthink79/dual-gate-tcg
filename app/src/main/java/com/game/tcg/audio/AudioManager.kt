@@ -49,25 +49,32 @@ class AudioManager(
 
     fun playSfx(effect: SfxEffect) {
         if (!settings.sfxEnabled) return
+        if (effect in SILENCED_EFFECTS) return
         player.playSfx(effect)
     }
-
-    /** UI 공통 — 버튼 · 메뉴 탭 */
-    fun click() = playSfx(SfxEffect.CLICK)
 
     /** 전투 액션 */
     fun attack() = playSfx(SfxEffect.ATTACK)
     fun skill() = playSfx(SfxEffect.SKILL)
     fun hit() = playSfx(SfxEffect.HIT)
 
-    /** 성장·수집 액션 */
-    fun summon() = playSfx(SfxEffect.SUMMON)
-    fun packOpen() = playSfx(SfxEffect.PACK_OPEN)
+    /** 성장 액션 */
     fun upgrade() = playSfx(SfxEffect.UPGRADE)
 
     /** 전투 결과 */
     fun victory() = playSfx(SfxEffect.VICTORY)
     fun defeat() = playSfx(SfxEffect.DEFEAT)
+
+    companion object {
+        /**
+         * 2026-12-03 v0.9.2 사용자 요청 — 메뉴·탭 클릭음과 카드팩 개봉·소환 효과음을 삭제했다.
+         *
+         * 호출부는 모두 걷어냈고, 남은 경로가 있어도 소리가 나지 않도록 여기서 한 번 더 막는다.
+         * 전투(공격·피격·스킬), 강화 성공, 승리/패배 효과음과 BGM 은 그대로 유지한다.
+         */
+        val SILENCED_EFFECTS: Set<SfxEffect> =
+            setOf(SfxEffect.CLICK, SfxEffect.PACK_OPEN, SfxEffect.SUMMON)
+    }
 
     // ──────────────────────────────────────────────────────────────
     // 설정 (변경 → 저장 → 플레이어 반영)

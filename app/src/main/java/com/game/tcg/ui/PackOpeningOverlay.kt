@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.game.tcg.audio.SfxEffect
 import com.game.tcg.core.engine.PackOpeningEngine
 import com.game.tcg.core.engine.PackOpeningPhase
 import com.game.tcg.core.engine.PackOpeningState
@@ -85,7 +84,6 @@ fun PackOpeningOverlay(
     onClose: () -> Unit,
     onOpenGrowth: () -> Unit,
     onOpenCollection: () -> Unit,
-    onSfx: (SfxEffect) -> Unit = {},
     onVideoStart: () -> Unit = {},
     onVideoEnd: () -> Unit = {}
 ) {
@@ -170,7 +168,7 @@ fun PackOpeningOverlay(
                     .clip(RoundedCornerShape(50))
                     .background(Color(0x99120E1C))
                     .border(1.dp, TcgColors.Line, RoundedCornerShape(50))
-                    .clickable { onSfx(SfxEffect.CLICK); onClose() }
+                    .clickable { onClose() }
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text("닫기 ✕", color = TcgColors.Muted, fontSize = TcgType.LABEL.sp, fontWeight = FontWeight.Bold)
@@ -181,10 +179,7 @@ fun PackOpeningOverlay(
             PackOpeningPhase.SEALED -> SealedPackStage(
                 opening = opening,
                 glow = glow,
-                onClick = {
-                    onSfx(SfxEffect.PACK_OPEN)
-                    onTear()
-                }
+                onClick = { onTear() }
             )
 
             PackOpeningPhase.REVEAL -> if (playingVideo && videoCue.assetPath != null) {
@@ -199,17 +194,17 @@ fun PackOpeningOverlay(
                     name = opening.currentDraw?.name ?: "NO.${videoCue.cardId}",
                     stepLabel = opening.stepLabel,
                     onFinished = { videoHandled = true },
-                    onSkip = { onSfx(SfxEffect.CLICK); videoHandled = true }
+                    onSkip = { videoHandled = true }
                 )
             } else {
                 RevealStage(
                     opening = opening,
                     reveal = reveal.value,
-                    onNext = { onSfx(SfxEffect.CLICK); onRevealNext() },
-                    onRevealAll = { onSfx(SfxEffect.CLICK); onRevealAll() },
+                    onNext = { onRevealNext() },
+                    onRevealAll = { onRevealAll() },
                     hasVideo = videoCue.hasVideo,
                     onReplayVideo = if (videoCue.hasVideo) {
-                        { onSfx(SfxEffect.CLICK); replayTick += 1; videoHandled = false }
+                        { replayTick += 1; videoHandled = false }
                     } else {
                         null
                     }

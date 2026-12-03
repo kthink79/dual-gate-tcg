@@ -152,7 +152,6 @@ fun TcgApp(viewModel: TcgGameViewModel) {
         enabled = isIntroPlaying || state.packOpening.isActive || state.isInfoPanelOpen ||
             state.isDiamondShopOpen || screen != LobbyDestination.LOBBY
     ) {
-        audio.click()
         when {
             isIntroPlaying -> viewModel.skipIntro()
             state.isDiamondShopOpen -> viewModel.closeDiamondShop()
@@ -187,7 +186,7 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                         gems = state.gems,
                         audio = audio,
                         audioSettings = state.audioSettings,
-                        onBack = { audio.click(); viewModel.backToLobby() }
+                        onBack = { viewModel.backToLobby() }
                     )
                 }
 
@@ -197,19 +196,19 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             state = state,
                             audioManager = audio,
                             audioSettings = state.audioSettings,
-                            onOpenScreen = { destination -> audio.click(); viewModel.openScreen(destination) },
-                            onSelectHero = { id -> audio.click(); viewModel.selectLobbyHero(id) },
-                            onCycleHero = { direction -> audio.click(); viewModel.cycleLobbyHero(direction) },
-                            onSelectVisual = { visual -> audio.click(); viewModel.selectLobbyVisual(visual) },
-                            onReplayIntro = { audio.click(); viewModel.replayIntro() },
-                            onResetGame = { audio.click(); viewModel.resetGame() },
-                            onOpenInfo = { audio.click(); viewModel.openInfoPanel() },
-                            onCloseInfo = { audio.click(); viewModel.closeInfoPanel() },
+                            onOpenScreen = { destination -> viewModel.openScreen(destination) },
+                            onSelectHero = { id -> viewModel.selectLobbyHero(id) },
+                            onCycleHero = { direction -> viewModel.cycleLobbyHero(direction) },
+                            onSelectVisual = { visual -> viewModel.selectLobbyVisual(visual) },
+                            onReplayIntro = { viewModel.replayIntro() },
+                            onResetGame = { viewModel.resetGame() },
+                            onOpenInfo = { viewModel.openInfoPanel() },
+                            onCloseInfo = { viewModel.closeInfoPanel() },
                             // 🔊 아이콘·정보 패널의 BGM/SFX 토글 — 재생기와 화면 상태를 함께 맞춘다
                             onToggleBgm = { syncAudio(audio, viewModel) { it.toggleBgm() } },
                             onToggleSfx = { syncAudio(audio, viewModel) { it.toggleSfx() } },
                             // 2026-11-29 v0.8.0 — 저장 복구 배너 · 세이브 텍스트 내보내기/가져오기
-                            onDismissSaveNotice = { audio.click(); viewModel.dismissSaveRecoveryNotice() },
+                            onDismissSaveNotice = { viewModel.dismissSaveRecoveryNotice() },
                             onExportSaveText = { viewModel.exportSaveText() },
                             onInspectSaveText = { text -> viewModel.inspectSaveText(text) },
                             onImportSaveText = { text -> viewModel.importSaveText(text) }
@@ -240,11 +239,10 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onBack = { viewModel.backToLobby() },
                             // 🤖 자동 전투 · ⏩ 배속 · ⚔️ 컷인 타격음
                             onAutoStep = { viewModel.autoBattleStep() },
-                            onToggleAutoBattle = { audio.click(); viewModel.toggleAutoBattle() },
-                            onToggleSpeed = { audio.click(); viewModel.toggleBattleSpeed() },
+                            onToggleAutoBattle = { viewModel.toggleAutoBattle() },
+                            onToggleSpeed = { viewModel.toggleBattleSpeed() },
                             // ⚔ VICTORY / DEFEAT 결과 오버레이 버튼
                             onResultPrimary = {
-                                audio.click()
                                 val panel = viewModel.uiState.value.battleResult
                                 when {
                                     // 👑 주간 레이드 결과 — 주 버튼은 레이드 화면으로 복귀
@@ -254,7 +252,6 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                                 }
                             },
                             onResultSecondary = {
-                                audio.click()
                                 val panel = viewModel.uiState.value.battleResult
                                 when {
                                     viewModel.uiState.value.isRaidResult -> viewModel.closeRaidResult()
@@ -262,14 +259,14 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                                     else -> viewModel.battleResultToDeck()
                                 }
                             },
-                            onResultGrowth = { audio.click(); viewModel.battleResultToGrowth() },
-                            onResultDeck = { audio.click(); viewModel.battleResultToDeck() },
-                            onResultLobby = { audio.click(); viewModel.battleResultToLobby() },
+                            onResultGrowth = { viewModel.battleResultToGrowth() },
+                            onResultDeck = { viewModel.battleResultToDeck() },
+                            onResultLobby = { viewModel.battleResultToLobby() },
                             // 🛰 출전 전 정찰 · 🩸 빈사 구조 (2026-12-02 v0.9.0)
-                            onConfirmScout = { audio.click(); viewModel.confirmBattleScout() },
-                            onCancelScout = { audio.click(); viewModel.cancelBattleScout() },
-                            onNearDeathRetreat = { audio.click(); viewModel.nearDeathRetreat() },
-                            onNearDeathContinue = { audio.click(); viewModel.nearDeathContinue() },
+                            onConfirmScout = { viewModel.confirmBattleScout() },
+                            onCancelScout = { viewModel.cancelBattleScout() },
+                            onNearDeathRetreat = { viewModel.nearDeathRetreat() },
+                            onNearDeathContinue = { viewModel.nearDeathContinue() },
                             audioManager = audio
                         )
                         LobbyDestination.EXPLORATION -> ExplorationScreen(
@@ -281,8 +278,8 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                         )
                         LobbyDestination.RAID -> RaidScreen(
                             state = state,
-                            onStartRaid = { audio.click(); viewModel.startWeeklyRaidBattle() },
-                            onOpenDeck = { audio.click(); viewModel.openScreen(LobbyDestination.DECK) }
+                            onStartRaid = { viewModel.startWeeklyRaidBattle() },
+                            onOpenDeck = { viewModel.openScreen(LobbyDestination.DECK) }
                         )
                         LobbyDestination.STAGE -> StageScreen(
                             state = state,
@@ -291,13 +288,13 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onOpenDeck = { viewModel.openScreen(LobbyDestination.DECK) },
                             onOpenGrowth = { viewModel.openScreen(LobbyDestination.GROWTH) },
                             onOpenShop = { viewModel.openScreen(LobbyDestination.SHOP) },
-                            onReclaimLost = { audio.click(); viewModel.reclaimAllLostCards() },
-                            onClaimSupply = { audio.click(); viewModel.claimEmergencySupply() }
+                            onReclaimLost = { viewModel.reclaimAllLostCards() },
+                            onClaimSupply = { viewModel.claimEmergencySupply() }
                         )
                         LobbyDestination.SHOP -> PackShopScreen(
                             state = state,
                             onOpenPack = { packId -> viewModel.openPack(packId) },
-                            onOpenDiamondShop = { audio.click(); viewModel.openDiamondShop() },
+                            onOpenDiamondShop = { viewModel.openDiamondShop() },
                             onOpenGrowth = { viewModel.openScreen(LobbyDestination.GROWTH) },
                             onOpenCollection = { viewModel.openScreen(LobbyDestination.COLLECTION) },
                             onTearPack = { viewModel.tearPackSeal() },
@@ -305,7 +302,6 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onRevealAllDraws = { viewModel.revealAllPackDraws() },
                             onCloseOpening = { viewModel.closePackOpening() },
                             onReplayOpening = { viewModel.replayPackOpening() },
-                            onSfx = { effect -> audio.playSfx(effect) },
                             // 🎬 등장 영상 재생 동안 BGM 일시정지 → 종료·스킵 시 복구
                             onVideoStart = { audio.suspendBgmForVideo() },
                             onVideoEnd = { audio.resumeBgmAfterVideo() }
@@ -330,7 +326,6 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onSelectSummonCard = { id -> viewModel.selectSummonCard(id) },
                             // 2026-11-27 v0.6.0 — 💎 지정 소환 (다이아 교환소 1번 탭으로 바로)
                             onOpenDiamondShop = {
-                                audio.click()
                                 viewModel.openDiamondShop(DiamondShopEngine.Tab.TARGET_SUMMON.ordinal)
                             }
                         )
@@ -374,10 +369,10 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             onPurify = { viewModel.purify() },
                             onSetLobbyHero = { id -> viewModel.selectLobbyHero(id) },
                             // 2026-11-22: 덱 편성 화면에서 복장 변경 · 성장 화면 바로가기
-                            onOpenDeckCard = { id -> audio.click(); viewModel.openDeckCharacterSheet(id) },
+                            onOpenDeckCard = { id -> viewModel.openDeckCharacterSheet(id) },
                             onCloseDeckSheet = { viewModel.closeDeckCharacterSheet() },
                             onSelectDeckOutfit = { visual -> viewModel.selectDeckOutfit(visual) },
-                            onOpenGrowthFromDeck = { id -> audio.click(); viewModel.openGrowthFromDeck(id) }
+                            onOpenGrowthFromDeck = { id -> viewModel.openGrowthFromDeck(id) }
                         )
                     }
                 }
@@ -393,8 +388,8 @@ fun TcgApp(viewModel: TcgGameViewModel) {
         ) {
             IntroStoryScreen(
                 state = state.introStory,
-                onNext = { audio.click(); viewModel.advanceIntro() },
-                onSkip = { audio.click(); viewModel.skipIntro() }
+                onNext = { viewModel.advanceIntro() },
+                onSkip = { viewModel.skipIntro() }
             )
         }
 
@@ -407,13 +402,13 @@ fun TcgApp(viewModel: TcgGameViewModel) {
         ) {
             DiamondShopOverlay(
                 state = state,
-                onClose = { audio.click(); viewModel.closeDiamondShop() },
+                onClose = { viewModel.closeDiamondShop() },
                 onSelectTab = { tab -> viewModel.selectDiamondShopTab(tab) },
                 onSelectTarget = { id -> viewModel.selectDiamondShopTarget(id) },
-                onBuyTargetSummon = { audio.click(); viewModel.buyTargetSummon() },
-                onRecharge = { kind -> audio.click(); viewModel.rechargeWithGems(kind) },
-                onExchange = { kind -> audio.click(); viewModel.exchangeWithGems(kind) },
-                onUnlockDateLook = { audio.click(); viewModel.unlockDateLookWithGems() }
+                onBuyTargetSummon = { viewModel.buyTargetSummon() },
+                onRecharge = { kind -> viewModel.rechargeWithGems(kind) },
+                onExchange = { kind -> viewModel.exchangeWithGems(kind) },
+                onUnlockDateLook = { viewModel.unlockDateLookWithGems() }
             )
         }
 
@@ -600,8 +595,6 @@ fun AudioToggleRow(
             enabled = settings.sfxEnabled,
             onClick = {
                 audio.toggleSfx()
-                // 켜는 순간 클릭음으로 바로 확인시켜 준다
-                if (!settings.sfxEnabled) audio.click()
             }
         )
     }
@@ -649,21 +642,10 @@ fun GameAudioEffects(state: com.game.tcg.ui.TcgGameState, audio: AudioManager) {
         if (state.lastAllyHitTick > 0) audio.hit()
         state.lastAllyHitTick
     }
-    // 카드팩 개봉 결과 — 상점 화면에서는 개봉 연출(봉인 해제 순간)이 직접 pack_open 을 울리므로
-    // 여기서는 중복 재생을 피한다.
-    androidx.compose.runtime.remember(state.lastPackOpen, state.currentScreen) {
-        if (state.lastPackOpen != null && state.currentScreen != LobbyDestination.SHOP) audio.packOpen()
-        state.lastPackOpen
-    }
     // 강화·연성·초월·장비 성공 (growthMessage 가 바뀔 때)
     androidx.compose.runtime.remember(state.growthMessage) {
         if (state.growthMessage != null) audio.upgrade()
         state.growthMessage
-    }
-    // 현실 소환 성공
-    androidx.compose.runtime.remember(state.lastSummon) {
-        if (state.lastSummon != null) audio.summon()
-        state.lastSummon
     }
     // 페어 얼티밋 오의 컷인
     androidx.compose.runtime.remember(state.pairUltimateBanner) {
