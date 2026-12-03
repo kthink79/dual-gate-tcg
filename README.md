@@ -19,7 +19,7 @@
 - `CardCatalog`(RECORDS·`ROSTER_SIZE` 222·`NEW_WAVE_IDS` 190~229) · `CharacterArtRegistry`(228·229 × 4비주얼) · 도감/덱 `NEW` 표시까지 등록. 모든 신규 카드는 친밀도 0에서 합류합니다.
 
 ### 2) 검증
-- `testDebugUnitTest` **524건 통과** (v0.9.0 519 + v0.9.1 신규 5 — 228·229 등록·4종 아트·로스터 카운트).
+- `testDebugUnitTest` **520건 통과** (v0.9.0 519 + v0.9.1 신규 1 — 228·229 등록·4종 아트·로스터 카운트).
 - `scripts/qa_resource_integrity.py` 통과 (로스터 222명 · 아트 912장 · 누락 0).
 - `versionCode 11 / versionName 0.9.1`.
 
