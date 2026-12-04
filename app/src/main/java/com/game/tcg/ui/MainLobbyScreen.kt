@@ -32,11 +32,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.game.tcg.core.engine.AffinityRules
 import com.game.tcg.core.model.Element
+import com.game.tcg.core.model.StageCatalog
 import com.game.tcg.core.model.VisualState
 
 /**
@@ -55,6 +54,12 @@ import com.game.tcg.core.model.VisualState
  *    중앙은 2:3 그대로 잘림 없이.
  *  - 태블릿 대화면에서 좌우 레일·상단 재화 바·하단 캐릭터 패널이 구석에 작게 몰리지 않도록
  *    [ResponsiveLayout.uiScale] 배율을 글자·여백·버튼 크기에 곱한다(휴대폰은 1.0 그대로).
+ *
+ * 2026-12-04 v0.9.4 — 메뉴 단순화:
+ *  - 좌·우 측면 레일 10개를 없애고 **하단 4탭(허브) 바**로 대체했다([LobbyHubBar]).
+ *    탭 순서: ⚔ 전투 · ⚒ 덱·성장 · 🃏 도감·탐험 · 🛒 상점 — 모든 화면에서 같은 위치다.
+ *  - 캐릭터 이름 바로 위에 **「▶ 이어서 전투」** 큰 버튼을 두어, 로비을 열면 할 일이 한눈에 보인다.
+ *  - 해금 조건·진행 안내 같은 긴 설명문은 걷어내고 카드 그림과 큰 글씨만 남겼다.
  */
 @Composable
 fun MainLobbyScreen(
@@ -62,6 +67,8 @@ fun MainLobbyScreen(
     audioManager: com.game.tcg.audio.AudioManager? = null,
     audioSettings: com.game.tcg.audio.AudioSettings? = null,
     onOpenScreen: (LobbyDestination) -> Unit,
+    /** 「▶ 이어서 전투」 — 앞 스테이지를 골라 둔 채 스테이지 화면을 연다 (v0.9.4) */
+    onContinueCampaign: () -> Unit = {},
     onSelectHero: (Int) -> Unit,
     onCycleHero: (Int) -> Unit,
     onSelectVisual: (VisualState) -> Unit,
@@ -88,7 +95,6 @@ fun MainLobbyScreen(
     val hero = state.lobbyHero
     val profile = state.lobbyHeroProfile
     val roster = state.lobbyRoster
-    val rosterIndex = roster.indexOf(state.lobbyHeroId).coerceAtLeast(0)
     val settings = audioSettings ?: state.audioSettings
     val muted = !settings.bgmEnabled && !settings.sfxEnabled
 
@@ -198,58 +204,46 @@ fun MainLobbyScreen(
             }
         }
 
-        // ── 좌측 레일 · 이세계 모험 ──
-        // 높이가 낮은 가로 모드에서는 가운데 정렬하면 하단 캐릭터 패널과 겹친다 — 상단에 붙인다.
-        // 저장 복구 배너가 떠 있으면 그만큼 더 내려 배너와 겹치지 않게 한다(2026-11-29 v0.8.0).
-        val railTop = if (short) (if (state.saveRecoveryNotice != null) 96.dp else 34.dp) else 0.dp
-        Column(
-            modifier = Modifier
-                .align(if (short) Alignment.TopStart else Alignment.CenterStart)
-                .padding(start = 6.dp, top = railTop),
-            verticalArrangement = Arrangement.spacedBy(if (short) 6.dp else 8.dp)
-        ) {
-            Text(
-                "이세계",
-                color = TcgColors.Violet.copy(alpha = 0.9f),
-                fontSize = TcgType.LABEL.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(62.dp),
-                textAlign = TextAlign.Center
-            )
-            LobbyDestination.LEFT_ITEMS.forEach { item ->
-                LobbyRailButton(item = item, onClick = { onOpenScreen(item) })
-            }
-        }
+        // 2026-12-04 v0.9.4 — 좌·우 측면 레일(5+5개 작은 버튼)은 없어졌다.
+        //  같은 10개 화면이 화면 아래 **하단 4탭 바**와 각 화면 위쪽 **서브탭**으로 옮겨졌다.
+        //  (MainActivity 의 bottomBar 가 [LobbyHubBar] 를 그린다)
 
-        // ── 우측 레일 · 현실 관리 ──
-        Column(
-            modifier = Modifier
-                .align(if (short) Alignment.TopEnd else Alignment.CenterEnd)
-                .padding(end = 6.dp, top = railTop),
-            verticalArrangement = Arrangement.spacedBy(if (short) 6.dp else 8.dp)
-        ) {
-            Text(
-                "현실",
-                color = TcgColors.Gold.copy(alpha = 0.9f),
-                fontSize = TcgType.LABEL.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(62.dp),
-                textAlign = TextAlign.Center
-            )
-            LobbyDestination.RIGHT_ITEMS.forEach { item ->
-                LobbyRailButton(item = item, onClick = { onOpenScreen(item) })
-            }
-        }
-
-        // ── 하단 캐릭터 패널 (컴팩트 — 캐릭터 비중 최대화) ──
+        // ── 하단: ▶ 이어서 전투 + 캐릭터 패널 (컴팩트 — 캐릭터 비중 최대화) ──
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 12.dp, vertical = if (short) 4.dp else 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (short) 2.dp else 4.dp)
+            verticalArrangement = Arrangement.spacedBy(if (short) 3.dp else 6.dp)
         ) {
+            // ── ▶ 이어서 전투 — 로비에서 가장 먼저 보이는 핵심 액션 ──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(TcgColors.Violet, TcgColors.Abyss)))
+                    .border(1.dp, TcgColors.Gold.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .clickable { onContinueCampaign() }
+                    .padding(vertical = if (short) 8.dp else 11.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "▶ 이어서 전투",
+                    color = Color(0xFF120E1C),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${state.frontStageNumber}번 · ${state.stageCleared.size}/${StageCatalog.TOTAL_STAGES}",
+                    color = Color(0xFF1F1730),
+                    fontSize = TcgType.LABEL.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
             // 이름 + 칭호 (한 덩어리로)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Pill(hero.element.displayName, elementColor(hero.element))
@@ -343,14 +337,8 @@ fun MainLobbyScreen(
                 Spacer(Modifier.width(8.dp))
                 HeroCycleButton("▶") { onCycleHero(1) }
             }
-            if (!short) {
-                Text(
-                    "대표 캐릭터 ${rosterIndex + 1}/${roster.size} · 일상 ${TcgGameViewModel.CASUAL_LOOK_UNLOCK_BOND} / " +
-                        "데이트 ${TcgGameViewModel.DATE_LOOK_UNLOCK_BOND} 해금 · 전투 출전 1회 +${AffinityRules.BATTLE_WIN_GAIN}",
-                    color = TcgColors.Muted.copy(alpha = 0.8f),
-                    fontSize = TcgType.LABEL.sp
-                )
-            }
+            // 2026-12-04 v0.9.4 — 긴 해금·진행 설명문(「대표 캐릭터 1/3 · 일상 30 / 데이트 70 해금 · …」)은
+            //  화면을 텍스트로 채워서 삭제했다. 지금은 이름·호감도·전투력과 비주얼 탭만 남긴다.
         }
 
         }
@@ -445,31 +433,6 @@ private fun LobbySummaryChip(label: String, color: Color) {
     }
 }
 
-/** 좌·우측 레일에 도킹되는 아이콘+라벨 서브메뉴 버튼 */
-@Composable
-private fun LobbyRailButton(item: LobbyDestination, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .width(62.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xD917131F))
-            .border(1.dp, TcgColors.Line, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(vertical = 8.dp, horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(item.icon, fontSize = 19.sp)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            item.label,
-            color = TcgColors.Text,
-            fontSize = TcgType.LABEL.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            lineHeight = 12.sp
-        )
-    }
-}
 
 /** 대표 캐릭터 좌우 전환 화살표 */
 @Composable

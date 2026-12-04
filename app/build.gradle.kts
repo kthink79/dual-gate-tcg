@@ -12,9 +12,9 @@ android {
         applicationId = "com.game.tcg"
         minSdk = 26
         targetSdk = 35
-        // 2026-12-04 v0.9.3: 신규 No.233 마리나(ICE) 4페어 탑재 + No.135 니조니 등장 영상 추가
-        versionCode = 13
-        versionName = "0.9.3"
+        // 2026-12-04 v0.9.4: UI·메뉴 직관화 — 하단 4탭(전투·덱/성장·도감/탐험·상점) + 화면별 서브탭
+        versionCode = 14
+        versionName = "0.9.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -290,11 +290,12 @@ data class CharacterProfile(
 )
 
 // ============================================================================
-// 메인 로비 내비게이션 — 캐릭터 중심 로비 + 좌·우측 측면 서브메뉴
+// 메인 로비 내비게이션 — 캐릭터 중심 로비 + 하단 4탭(허브)
 // ============================================================================
 
 /**
- * 메인 화면의 좌·우측 측면 레일 구분
+ * 옛 좌·우측 측면 레일 구분 — 2026-12-04 v0.9.4 부터 화면은 [LobbyHub] 를 쓴다.
+ * 저장 파일·기존 테스트 호환을 위해 값만 남겨 둔다.
  */
 enum class SideRail {
     NONE,   // 로비 본체
@@ -303,7 +304,10 @@ enum class SideRail {
 }
 
 /**
- * 메인 화면에서 열리는 기능 화면 — 좌·우측 측면 서브메뉴 항목과 1:1 대응
+ * 메인 화면에서 열리는 기능 화면.
+ *
+ * 2026-12-04 v0.9.4 — 화면 이름을 **한 단어**로 줄여 하단 탭·상단 서브탭에서 한눈에 읽히게 했다.
+ * (예: 「이세계 접속」→「시나리오」, 「캐릭터 관리」→「도감」, 「서약·덱」→「덱」)
  */
 enum class LobbyDestination(
     val label: String,
@@ -313,26 +317,85 @@ enum class LobbyDestination(
 ) {
     LOBBY("메인 로비", "🏛", "대표 캐릭터가 당신을 맞이합니다.", SideRail.NONE),
 
-    // ── 좌측 · 이세계 · 모험 ──
-    SCENARIO("이세계 접속", "📖", "차원의 문이 열리고 이야기가 이어집니다.", SideRail.LEFT),
+    // ── ⚔ 전투 허브 ──
     STAGE("스테이지", "🗺", "6챕터 30스테이지 캠페인 — 보상과 보스 관문.", SideRail.LEFT),
-    RAID("주간 레이드", "👑", "주마다 유리 속성이 바뀌는 보스 — 조각 보상.", SideRail.LEFT),
+    RAID("레이드", "👑", "주마다 유리 속성이 바뀌는 보스 — 조각 보상.", SideRail.LEFT),
+    SCENARIO("시나리오", "📖", "차원의 문이 열리고 이야기가 이어집니다.", SideRail.LEFT),
     BATTLE("이계 전투", "⚔", "출전 덱 9~12장 · 전열 3 전술 결전.", SideRail.LEFT),
-    EXPLORATION("탐색", "🧭", "차원 틈새 탐색 · 기억 파편 수색 · 랜덤 조우.", SideRail.LEFT),
 
-    // ── 우측 · 현실 · 관리 ──
-    REAL_WORLD("현실 소환", "🏙", "현실에서 파트너를 부르고 교감합니다.", SideRail.RIGHT),
-    SHOP("카드팩", "🛒", "카드팩 구매·개봉 → 신규 동료와 조각.", SideRail.RIGHT),
+    // ── ⚒ 덱·성장 허브 ──
+    DECK("덱", "📜", "9~12장 출전 덱 편성 · 자동 편성 · 마왕 정화.", SideRail.RIGHT),
     GROWTH("성장", "⚒", "카드 강화 · 조각 연성 · 장비 장착.", SideRail.RIGHT),
-    COLLECTION("캐릭터 관리", "🃏", "도감 · 합성 · 환생 재획득 · 대표 캐릭터 설정.", SideRail.RIGHT),
-    DECK("서약·덱", "📜", "9~12장 출전 덱 편성 · 자동 편성 · 마왕 정화.", SideRail.RIGHT);
+
+    // ── 🃏 도감·탐험 허브 ──
+    COLLECTION("도감", "🃏", "도감 · 합성 · 환생 재획득 · 대표 캐릭터 설정.", SideRail.RIGHT),
+    EXPLORATION("탐험", "🧭", "차원 틈새 탐험 · 기억 파편 수색 · 랜덤 조우.", SideRail.RIGHT),
+    REAL_WORLD("현실 소환", "🏙", "현실에서 파트너를 부르고 교감합니다.", SideRail.RIGHT),
+
+    // ── 🛒 상점 허브 ──
+    SHOP("카드팩", "🛒", "카드팩 구매·개봉 → 신규 동료와 조각.", SideRail.RIGHT);
+
+    /** 이 화면이 속한 하단 탭 (로비는 없음) */
+    val hub: LobbyHub? get() = LobbyHub.of(this)
 
     companion object {
-        /** 좌측 레일에 도킹되는 서브메뉴 (이세계·모험) */
+        /** 옛 좌측 레일 묶음 — 하단 [LobbyHub.BATTLE] 로 대체됨 (호환용) */
         val LEFT_ITEMS: List<LobbyDestination> = listOf(SCENARIO, STAGE, RAID, BATTLE, EXPLORATION)
 
-        /** 우측 레일에 도킹되는 서브메뉴 (현실·관리) */
+        /** 옛 우측 레일 묶음 — 하단 [LobbyHub.GROWTH]·[LobbyHub.ARCHIVE]·[LobbyHub.SHOP] 로 대체됨 (호환용) */
         val RIGHT_ITEMS: List<LobbyDestination> = listOf(REAL_WORLD, SHOP, GROWTH, COLLECTION, DECK)
+    }
+}
+
+/**
+ * 메인 탭(허브) 4개 — 2026-12-04 v0.9.4.
+ *
+ * 로비와 모든 기능 화면 **아래**에 같은 바가 서서, 어느 화면에 있든 한 번 누르면
+ * 다른 영역의 첫 화면으로 건너간다. 허브 안의 화면끼리는 화면 위쪽 서브탭으로 오간다.
+ *
+ *  · ⚔ 전투    — 스테이지 · 레이드 · 시나리오 · 이계 전투
+ *  · ⚒ 덱·성장 — 덱 · 성장(강화·합성·장비)
+ *  · 🃏 도감·탐험 — 도감 · 탐험 · 현실 소환
+ *  · 🛒 상점   — 카드팩
+ */
+enum class LobbyHub(
+    val label: String,
+    val icon: String,
+    val destinations: List<LobbyDestination>
+) {
+    BATTLE(
+        "전투", "⚔",
+        listOf(LobbyDestination.STAGE, LobbyDestination.RAID, LobbyDestination.SCENARIO, LobbyDestination.BATTLE)
+    ),
+    GROWTH(
+        "덱·성장", "⚒",
+        listOf(LobbyDestination.DECK, LobbyDestination.GROWTH)
+    ),
+    ARCHIVE(
+        "도감·탐험", "🃏",
+        listOf(LobbyDestination.COLLECTION, LobbyDestination.EXPLORATION, LobbyDestination.REAL_WORLD)
+    ),
+    SHOP(
+        "상점", "🛒",
+        listOf(LobbyDestination.SHOP)
+    );
+
+    /** 탭을 눌렀을 때 처음 열리는 화면 */
+    val home: LobbyDestination get() = destinations.first()
+
+    /** 상단 서브탭 (아이콘 · 짧은 이름) */
+    val tabs: List<Pair<String, String>> get() = destinations.map { it.icon to it.label }
+
+    companion object {
+        /** 화면 → 소속 허브 (로비면 null) */
+        fun of(destination: LobbyDestination): LobbyHub? =
+            entries.firstOrNull { destination in it.destinations }
+
+        /** 모든 기능 화면이 정확히 한 허브에 속하는지 (테스트·디버그용) */
+        fun coversEveryDestination(): Boolean =
+            LobbyDestination.entries
+                .filter { it != LobbyDestination.LOBBY }
+                .all { destination -> entries.count { destination in it.destinations } == 1 }
     }
 }
 
@@ -1406,6 +1469,15 @@ class TcgGameViewModel(
                 }
             )
         }
+    }
+
+    /**
+     * 로비 대표 버튼 「▶ 이어서 전투」 — 앞 스테이지를 골라 둔 채 스테이지 화면을 연다.
+     * (2026-12-04 v0.9.4 — 로비에서 가장 먼저 보이는 핵심 액션)
+     */
+    fun continueCampaign() {
+        updateState { s -> s.copy(selectedStage = s.frontStageNumber) }
+        openScreen(LobbyDestination.STAGE)
     }
 
     /** ← 메인 로비 — 어떤 기능 화면에서든 로비로 복귀 (Android BackHandler 연동) */

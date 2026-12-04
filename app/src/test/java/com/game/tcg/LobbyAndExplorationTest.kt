@@ -54,13 +54,14 @@ class LobbyAndExplorationTest {
         assertEquals(SideRail.LEFT, LobbyDestination.STAGE.rail)
         assertEquals(SideRail.RIGHT, LobbyDestination.DECK.rail)
         assertEquals(SideRail.RIGHT, LobbyDestination.GROWTH.rail)
-        assertEquals("이세계 접속", LobbyDestination.SCENARIO.label)
+        // 2026-12-04 v0.9.4 — 화면 이름을 한 단어로 줄였다 (하단 탭·서브탭에서 한눈에 읽히게)
+        assertEquals("시나리오", LobbyDestination.SCENARIO.label)
         assertEquals("스테이지", LobbyDestination.STAGE.label)
-        assertEquals("탐색", LobbyDestination.EXPLORATION.label)
+        assertEquals("탐험", LobbyDestination.EXPLORATION.label)
         assertEquals("카드팩", LobbyDestination.SHOP.label)
         assertEquals("성장", LobbyDestination.GROWTH.label)
-        assertEquals("캐릭터 관리", LobbyDestination.COLLECTION.label)
-        assertEquals("서약·덱", LobbyDestination.DECK.label)
+        assertEquals("도감", LobbyDestination.COLLECTION.label)
+        assertEquals("덱", LobbyDestination.DECK.label)
     }
 
     @Test

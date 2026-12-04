@@ -58,6 +58,11 @@ import com.game.tcg.ui.DeckBuilderScreen
 import com.game.tcg.ui.DiamondShopOverlay
 import com.game.tcg.ui.ExplorationScreen
 import com.game.tcg.ui.GrowthScreen
+import com.game.tcg.ui.HubBreadcrumb
+import com.game.tcg.ui.HubHomeButton
+import com.game.tcg.ui.HubSubTabBar
+import com.game.tcg.ui.LobbyHubBar
+import com.game.tcg.ui.urgentHubsOf
 import com.game.tcg.ui.IntroStoryScreen
 import com.game.tcg.ui.LobbyDestination
 import com.game.tcg.ui.MainLobbyScreen
@@ -161,6 +166,9 @@ fun TcgApp(viewModel: TcgGameViewModel) {
         }
     }
 
+    // 2026-12-04 v0.9.4 — 하단 4탭 바에 띄울 "급한 알림" 표시(허브별 빨간 점)
+    val urgentHubs = androidx.compose.runtime.remember(state) { urgentHubsOf(state.lobbyAlerts) }
+
     // 2026-11-21 태블릿 가로 대응 — 가로에서는 **높이에 맞춘** 2:3 세로 프레임 안에 게임을 담는다.
     HeightFitGameFrame(
         backdropCardId = state.lobbyHeroId,
@@ -169,8 +177,22 @@ fun TcgApp(viewModel: TcgGameViewModel) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                // 전투 화면은 자체 티커·컨트롤 바를 쓰므로 하단 상태 바를 겹치지 않게 숨긴다.
-                if (screen != LobbyDestination.BATTLE) TcgStatusBar(message = state.statusMessage)
+                // 2026-12-04 v0.9.4 — 하단에 **4탭(허브) 바**를 고정한다.
+                //  · 전투 화면은 자체 티커·컨트롤 바를 쓰므로 겹치지 않게 둘 다 숨긴다.
+                //  · 상태 메시지는 한 줄로 줄여 탭 바 높이를 확보한다(로비는 특히 좁게).
+                if (screen != LobbyDestination.BATTLE) {
+                    Column {
+                        TcgStatusBar(
+                            message = state.statusMessage,
+                            singleLine = screen == LobbyDestination.LOBBY
+                        )
+                        LobbyHubBar(
+                            current = screen,
+                            urgentHubs = urgentHubs,
+                            onOpenScreen = { destination -> viewModel.openScreen(destination) }
+                        )
+                    }
+                }
             }
         ) { innerPadding ->
             Column(
@@ -178,15 +200,15 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                // 전투 · 덱 편성은 자체 전체 화면 헤더(FIGHT / DECK)를 쓰므로 상단 복귀 바를 겹치지 않게 한다.
+                // 전투 · 덱 편성은 자체 전체 화면 헤더(FIGHT / DECK)를 쓰므로 상단 바를 겹치지 않게 한다.
+                // 2026-12-04 v0.9.4 — 기능 화면 상단 바: ⌂ 홈 · 화면 이름 · 🔈 · 재화 + 허브 서브탭 한 줄.
                 if (screen != LobbyDestination.LOBBY && screen != LobbyDestination.BATTLE && screen != LobbyDestination.DECK) {
-                    LobbyBackBar(
+                    HubTopBar(
                         screen = screen,
                         gold = state.gold,
                         gems = state.gems,
-                        audio = audio,
-                        audioSettings = state.audioSettings,
-                        onBack = { viewModel.backToLobby() }
+                        onBack = { viewModel.backToLobby() },
+                        onOpenScreen = { destination -> viewModel.openScreen(destination) }
                     )
                 }
 
@@ -197,6 +219,7 @@ fun TcgApp(viewModel: TcgGameViewModel) {
                             audioManager = audio,
                             audioSettings = state.audioSettings,
                             onOpenScreen = { destination -> viewModel.openScreen(destination) },
+                            onContinueCampaign = { viewModel.continueCampaign() },
                             onSelectHero = { id -> viewModel.selectLobbyHero(id) },
                             onCycleHero = { direction -> viewModel.cycleLobbyHero(direction) },
                             onSelectVisual = { visual -> viewModel.selectLobbyVisual(visual) },
@@ -503,70 +526,61 @@ private fun HeightFitGameFrame(
     }
 }
 
-/** 기능 화면 상단 바 — 「← 메인 로비」 복귀 버튼 + 화면 이름 + 재화 + 🔊 오디오 토글 */
+/**
+ * 기능 화면 상단 바 — 2026-12-04 v0.9.4 개편.
+ *
+ *  1줄: 「⌂ 홈」 · 화면 이름 · 🔊 오디오 · 재화
+ *  2줄: 허브 서브탭 (스테이지 · 레이드 · 시나리오 · 이계 전투 등)
+ *
+ * 이전에는 긴 제목 + 설명문 두 줄이 화면 머리를 차지했고, 다른 화면으로 가려면
+ * 로비로 돌아가 좌우 레일에서 다시 찾아야 했다. 이제는 서브탭 한 번으로 건넌다.
+ */
 @Composable
-private fun LobbyBackBar(
+private fun HubTopBar(
     screen: LobbyDestination,
     gold: Int,
     gems: Int,
-    audio: AudioManager,
-    audioSettings: com.game.tcg.audio.AudioSettings,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenScreen: (LobbyDestination) -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(TcgColors.Surface)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(TcgColors.Violet.copy(alpha = 0.18f))
-                .border(1.dp, TcgColors.Violet.copy(alpha = 0.6f), RoundedCornerShape(50))
-                .clickable { onBack() }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("← 메인 로비", color = TcgColors.Violet, fontSize = TcgType.LABEL.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HubHomeButton(onClick = onBack)
+            Spacer(Modifier.width(8.dp))
+            HubBreadcrumb(current = screen, modifier = Modifier.weight(1f))
+            // 🔊 BGM·SFX 토글은 로비 📊 정보 패널에 있다 — 상단 바는 이름·재화만 남겨 글자가 잘리지 않게 한다
+            Pill("${gold}G", TcgColors.Gold)
+            Spacer(Modifier.width(5.dp))
+            Pill("${gems}💎", TcgColors.Mana)
         }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "${screen.icon} ${screen.label}",
-                color = TcgColors.Text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(screen.tagline, color = TcgColors.Muted, fontSize = TcgType.TILE_MARK.sp)
+        // 같은 허브의 다른 화면으로 바로 — 한 칸짜리 허브(상점)에서는 그리지 않는다
+        screen.hub?.let { hub ->
+            HubSubTabBar(hub = hub, current = screen, onOpenScreen = onOpenScreen)
         }
-        Spacer(Modifier.width(5.dp))
-        AudioToggleRow(audio = audio, settings = audioSettings)
-        Spacer(Modifier.width(6.dp))
-        Pill("${gold}G", TcgColors.Gold)
-        Spacer(Modifier.width(5.dp))
-        Pill("${gems}💎", TcgColors.Mana)
     }
 }
 
-/** 화면 하단 상태 메시지 바 */
+/** 화면 하단 상태 메시지 바 — 2026-12-04 부터 내비게이션 인셋은 하단 탭 바가 맡는다 */
 @Composable
-private fun TcgStatusBar(message: String) {
+private fun TcgStatusBar(message: String, singleLine: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(TcgColors.Surface)
-            // targetSdk 35 엣지-투-엣지: 제스처 내비게이션 바에 글자가 가리지 않도록
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .background(TcgColors.SurfaceAlt.copy(alpha = 0.85f))
+            .padding(horizontal = 12.dp, vertical = if (singleLine) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             message,
             color = TcgColors.Muted,
             fontSize = TcgType.TILE_MARK.sp,
-            maxLines = 2,
+            maxLines = if (singleLine) 1 else 2,
             lineHeight = 13.sp,
             modifier = Modifier.weight(1f)
         )
