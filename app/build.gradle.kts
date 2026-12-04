@@ -12,10 +12,9 @@ android {
         applicationId = "com.game.tcg"
         minSdk = 26
         targetSdk = 35
-        // 2026-12-03 v0.9.2: 신규 3인(230 베로니카·231 세레나·232 클로에) 4페어 12장 탑재
-        //                    + 메뉴·카드 뽑기 효과음(CLICK·PACK_OPEN·SUMMON) 삭제, 전투·승패음과 BGM 유지
-        versionCode = 12
-        versionName = "0.9.2"
+        // 2026-12-04 v0.9.3: 신규 No.233 마리나(ICE) 4페어 탑재 + No.135 니조니 등장 영상 추가
+        versionCode = 13
+        versionName = "0.9.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

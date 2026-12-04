@@ -256,16 +256,16 @@ class QaSafetyNetTest {
     }
 
     // ======================================================================
-    // 4. 아트 레지스트리 — 225명 × 4비주얼, 누락 0
+    // 4. 아트 레지스트리 — 226명 × 4비주얼, 누락 0
     // ======================================================================
 
     @Test
-    fun `아트 레지스트리는 플레이 225명과 중간 보스 6명을 모두 덮는다`() {
+    fun `아트 레지스트리는 플레이 226명과 중간 보스 6명을 모두 덮는다`() {
         val registry = com.game.tcg.ui.CharacterArtRegistry
         val roster = CardCatalog.ALL.map { it.id }.toSet()
         val bosses = com.game.tcg.core.model.MidBossCatalog.ALL.map { it.id }.toSet()
 
-        assertEquals("231명", 231, registry.registeredCardCount)
+        assertEquals("232명", 232, registry.registeredCardCount)
         assertEquals(roster + bosses, registry.registeredCardIds)
         (roster + bosses).forEach { id ->
             assertTrue("#$id 아트 등록", registry.hasArt(id))
@@ -274,7 +274,7 @@ class QaSafetyNetTest {
                 com.game.tcg.core.model.VisualState.entries.all { registry.resId(id, it) != null }
             )
         }
-        assertEquals("등록 231명 × 4 = 924장", 924, registry.registeredCardCount * 4)
+        assertEquals("등록 232명 × 4 = 928장", 928, registry.registeredCardCount * 4)
     }
 
     /** 편성된 모든 카드는 반드시 보유 목록에 있어야 한다 (상태 일관성 불변식) */

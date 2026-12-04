@@ -181,9 +181,9 @@ class PrebattleScoutAndNearDeathTest {
     // ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `신규 6인은 4종 아트와 함께 225명 로스터에 들어간다`() {
-        assertEquals(225, CardCatalog.ROSTER_SIZE)
-        assertEquals(225, CardCatalog.ALL.size)
+    fun `신규 6인은 4종 아트와 함께 226명 로스터에 들어간다`() {
+        assertEquals(226, CardCatalog.ROSTER_SIZE)
+        assertEquals(226, CardCatalog.ALL.size)
         (222..227).forEach { id ->
             assertTrue("#$id 아트 등록", CharacterArtRegistry.hasArt(id))
             assertEquals(
@@ -195,7 +195,7 @@ class PrebattleScoutAndNearDeathTest {
         }
         assertEquals(Element.LIGHT, CardCatalog.require(227).element)
         assertEquals("루미나", CardCatalog.require(227).name)
-        assertEquals(225, TcgGameViewModel.profiles().size)
+        assertEquals(226, TcgGameViewModel.profiles().size)
     }
 
     @Test
@@ -238,6 +238,23 @@ class PrebattleScoutAndNearDeathTest {
         assertEquals(Element.ICE, CardCatalog.require(231).element)
         assertEquals("클로에", CardCatalog.require(232).name)
         assertEquals(Element.FIRE, CardCatalog.require(232).element)
-        assertEquals(232, CardCatalog.ALL.last().id)
+        assertEquals(232, CardCatalog.ALL.last { it.id < 233 }.id)
+    }
+
+    @Test
+    fun `v093 신규 233번 마리나는 4종 아트와 함께 226명 로스터에 들어간다`() {
+        assertTrue("#233 아트 등록", CharacterArtRegistry.hasArt(233))
+        assertEquals(
+            "#233 4종 비주얼",
+            4,
+            VisualState.entries.count { CharacterArtRegistry.resId(233, it) != null }
+        )
+        assertTrue("#233 NEW 표시", CardCatalog.isNewWave(233))
+        assertEquals("마리나", CardCatalog.require(233).name)
+        assertEquals(Element.ICE, CardCatalog.require(233).element)
+        assertEquals(CardCatalog.ROSTER_BOND_SEED, CardCatalog.require(233).bondSeed)
+        assertTrue("#233 칭호", CardCatalog.require(233).title.isNotBlank())
+        assertTrue("#233 스킬", CardCatalog.require(233).skill.isNotBlank())
+        assertEquals(233, CardCatalog.ALL.last().id)
     }
 }
